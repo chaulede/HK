@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>香港小學中文互動學習</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Sans+SC:wght@400;500;700;900&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-cream: #faf6ee;
+      --card-white: #fffdf9;
+      --ink: #352f2b;
+      --ink-soft: #6e645e;
+      --pink: #fce4ec;
+      --pink-b: #f48fb1;
+      --blue: #e1f5fe;
+      --blue-b: #81d4fa;
+      --yellow: #fff8e1;
+      --yellow-b: #ffe082;
+      --mint: #e8f5e9;
+      --mint-b: #a5d6a7;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background-color: var(--bg-cream);
+      background-image: radial-gradient(rgba(217, 182, 91, 0.16) 1px, transparent 1px);
+      background-size: 24px 24px;
+      color: var(--ink);
+      font-family: 'Noto Sans TC', 'Noto Sans SC', 'Nunito', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    body.script-sc { font-family: 'Noto Sans SC', 'Noto Sans TC', 'Nunito', system-ui, sans-serif; }
+    .font-pinyin { font-family: 'Nunito', sans-serif; }
+    .hide-pinyin .py-text { display: none !important; }
+    .hide-en .en-text { display: none !important; }
+    .hide-ans .ans-box { display: none !important; }
+
+    /* Whiteboard Canvas */
+    #drawCanvas {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      pointer-events: none;
+    }
+    #drawCanvas.active { pointer-events: auto; cursor: crosshair; }
+    #laserDot {
+      position: fixed;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: radial-gradient(circle, #ff1744 0%, rgba(255,23,68,0.4) 60%, transparent 100%);
+      box-shadow: 0 0 14px 6px rgba(255,23,68,0.55);
+      pointer-events: none;
+      z-index: 70;
+      transform: translate(-50%, -50%);
+      display: none;
+    }
+
+    /* Card hover */
+    .dash-card {
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .dash-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 14px 28px -10px rgba(53, 47, 43, 0.16);
+    }
+    .dash-card:active { transform: scale(0.98); }
+
+    /* Speaking highlight */
+    .is-speaking {
+      background-color: #fff3cd !important;
+      box-shadow: 0 0 0 3px #f48fb1 !important;
+      transform: scale(1.03);
+    }
+    .speakable { cursor: pointer; transition: background-color 0.15s, transform 0.15s; }
+    .speakable:hover { background-color: rgba(252, 228, 236, 0.55); border-radius: 0.75rem; }
+
+    /* Pinyin styles */
+    .stripe-pink { background-color: #fce4ec; border-bottom: 3px solid #f48fb1; }
+    .stripe-blue { background-color: #e1f5fe; border-bottom: 3px solid #81d4fa; }
+    .stripe-yellow { background-color: #fff8e1; border-bottom: 3px solid #ffe082; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Comfort typography & stage layout refinements */
+    .stage-question {
+      font-size: clamp(1.65rem, 3.2vw, 2.75rem);
+      line-height: 1.85;
+      letter-spacing: 0.04em;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+    }
+    .punct-chip {
+      min-width: 44px;
+      height: 44px;
+      padding: 0 12px;
+      border-radius: 12px;
+      background: #fff8e1;
+      border: 2px solid #ffe082;
+      color: #352f2b;
+      font-size: 1.25rem;
+      font-weight: 900;
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+    .punct-chip:hover { background: #fce4ec; border-color: #f48fb1; transform: translateY(-1px); }
+    .punct-chip:active { transform: scale(0.95); }
+    .punct-slot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 42px;
+      height: 46px;
+      margin: 0 3px;
+      padding: 0 6px;
+      border-radius: 10px;
+      border: 2px dashed #d98fa1;
+      background: #fffafc;
+      color: #ad1457;
+      font-size: 1.65rem;
+      font-weight: 900;
+      vertical-align: middle;
+      cursor: pointer;
+    }
+    .punct-slot.active { border-color: #0277bd; background: #e1f5fe; box-shadow: 0 0 0 3px rgba(2,119,189,0.2); }
+    .wb-dock { bottom: 16px; right: 16px; z-index: 100; }
+    .wb-dock.collapsed .wb-items { display: none; }
+    main { padding-bottom: 84px; }
+
+    /* JWB Split-Screen Layout */
+    body.jwb-split .workspace-shell {
+      display: grid;
+      grid-template-columns: minmax(0, 1.12fr) minmax(360px, 0.88fr);
+      gap: 14px;
+      max-width: 100vw;
+      width: 100%;
+      padding-left: 12px;
+      padding-right: 12px;
+    }
+    @media (max-width: 960px) {
+      body.jwb-split .workspace-shell {
+        grid-template-columns: 1fr;
+      }
+    }
+    #jwbPanel {
+      display: none;
+      background: #fffdf9;
+      border: 2px solid #dfd3be;
+      border-radius: 24px;
+      box-shadow: 0 12px 30px -12px rgba(53, 47, 43, 0.16);
+      overflow: hidden;
+      flex-direction: column;
+      height: calc(100vh - 86px);
+      position: sticky;
+      top: 70px;
+    }
+    body.jwb-split #jwbPanel { display: flex; }
+    .jwb-card {
+      background: #faf6ee;
+      border: 1.5px solid #e6dccb;
+      border-radius: 18px;
+      padding: 14px 16px;
+      position: relative;
+    }
+    .jwb-py {
+      font-family: 'Nunito', sans-serif;
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #ad1457;
+      letter-spacing: 0.06em;
+      min-height: 1.4rem;
+    }
+    .jwb-zh {
+      font-size: clamp(1.65rem, 2.5vw, 2.4rem);
+      font-weight: 900;
+      color: #352f2b;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+    .jwb-en {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #0277bd;
+      margin-top: 4px;
+      min-height: 1.25rem;
+    }
+    body.hide-pinyin .jwb-py { display: none; }
+    body.hide-en .jwb-en { display: none; }
+  </style>
+</head>
+<body class="hide-en hide-ans min-h-screen flex flex-col">
+
+  <!-- Top Minimal Teaching Toolbar -->
+  <header class="sticky top-0 z-50 bg-[#fffdf9]/95 backdrop-blur-md border-b border-[#e8dfd0] shadow-sm">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2">
+      <!-- Left: Back + Brand -->
+      <div class="flex items-center gap-2.5">
+        <button id="btnBack" onclick="goHome()" class="hidden px-3 py-1.5 rounded-xl bg-[#352f2b] text-white font-bold text-sm hover:bg-[#4e4640] transition active:scale-95">
+          ← <span data-tc="返回" data-sc="返回">返回</span>
+        </button>
+        <div class="flex items-center gap-2">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#e57373] to-[#c62828] text-white font-black text-lg flex items-center justify-center shadow-sm">
+            學
+          </div>
+          <h1 id="brandTitle" class="text-base sm:text-xl font-black tracking-wide text-[#352f2b]">香港小學中文互動學習</h1>
+        </div>
+      </div>
+
+      <!-- Right: Toggles -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <!-- Read-Aloud Master Switch -->
+        <button id="btnTTS" onclick="toggleTTS()" class="px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold bg-[#fce4ec] border-[#f48fb1] text-[#ad1457] transition">
+          🔊 朗讀: 開
+        </button>
+        <!-- Speed Selector (shown when TTS ON) -->
+        <div id="speedWrap" class="flex items-center bg-[#f3ece0] p-0.5 rounded-xl border border-[#e3d8c6] text-xs font-bold">
+          <button onclick="setSpeed(0.65)" data-spd="0.65" class="spd-btn px-2 py-1 rounded-lg bg-white text-[#ad1457] shadow-sm">0.65x</button>
+          <button onclick="setSpeed(0.85)" data-spd="0.85" class="spd-btn px-2 py-1 rounded-lg text-[#6e645e]">0.85x</button>
+        </div>
+
+        <!-- Pinyin Toggle -->
+        <button id="btnPy" onclick="togglePinyin()" class="px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold bg-[#fff8e1] border-[#ffe082] text-[#8d6e00] transition">
+          拼音: 開
+        </button>
+
+        <!-- English Toggle -->
+        <button id="btnEN" onclick="toggleEN()" class="px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold bg-[#f3ece0] border-[#dfd3be] text-[#6e645e] transition">
+          EN: 關
+        </button>
+
+        <!-- Traditional / Simplified Toggle -->
+        <button id="btnScript" onclick="toggleScript()" class="px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold bg-white border-[#dfd3be] text-[#352f2b] hover:bg-[#f3ece0] transition">
+          繁 / 簡
+        </button>
+
+        <!-- Answers Toggle -->
+        <button id="btnAns" onclick="toggleAns()" class="px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-bold bg-[#f3ece0] border-[#dfd3be] text-[#6e645e] transition">
+          答案: 關
+        </button>
+
+        <!-- Star Reward -->
+        <button onclick="addStar()" class="px-2.5 py-1.5 rounded-xl border border-[#ffe082] bg-[#fff8e1] text-[#b28704] font-black text-xs sm:text-sm flex items-center gap-1 active:scale-95 transition">
+          ⭐ <span id="starCount">0</span>
+        </button>
+
+        <!-- JWB Split Blackboard Toggle -->
+        <button id="btnJwb" onclick="toggleJwbSplit()" class="px-2.5 py-1.5 rounded-xl border text-xs sm:text-sm font-black bg-[#352f2b] border-[#352f2b] text-white hover:bg-[#4e4640] transition">
+          🧾 <span data-tc="JWB板書" data-sc="JWB板书">JWB板書</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <div class="workspace-shell flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 flex flex-col">
+  <main class="flex-1 min-w-0 flex flex-col">
+
+    <!-- DASHBOARD (HOME) -->
+    <section id="viewHome" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 my-auto">
+      <button onclick="openModule('vocab')" class="dash-card text-left rounded-3xl p-6 bg-[#fce4ec] border-b-4 border-[#f48fb1] shadow-sm">
+        <div class="text-4xl mb-3">📖</div>
+        <div class="text-2xl font-black text-[#352f2b]" data-tc="重點詞語" data-sc="重点词语">重點詞語</div>
+        <div class="en-text text-sm font-bold text-[#ad1457] mt-1">Key Vocabulary</div>
+      </button>
+
+      <button onclick="openModule('match')" class="dash-card text-left rounded-3xl p-6 bg-[#e1f5fe] border-b-4 border-[#81d4fa] shadow-sm">
+        <div class="text-4xl mb-3">🐷</div>
+        <div class="text-2xl font-black text-[#352f2b]" data-tc="詞語配對" data-sc="词语配对">詞語配對</div>
+        <div class="en-text text-sm font-bold text-[#0277bd] mt-1">Vocabulary Matching</div>
+      </button>
+
+      <button onclick="openModule('pattern')" class="dash-card text-left rounded-3xl p-6 bg-[#fff8e1] border-b-4 border-[#ffe082] shadow-sm">
+        <div class="text-4xl mb-3">⚡</div>
+        <div class="text-2xl font-black text-[#352f2b]" data-tc="句式練習" data-sc="句式练习">句式練習</div>
+        <div class="en-text text-sm font-bold text-[#b28704] mt-1">Sentence Patterns (Rotating)</div>
+      </button>
+
+      <button onclick="openModule('idiom')" class="dash-card text-left rounded-3xl p-6 bg-[#f3e5f5] border-b-4 border-[#ce93d8] shadow-sm">
+        <div class="text-4xl mb-3">🐺</div>
+        <div class="text-2xl font-black text-[#352f2b]" data-tc="動物成語" data-sc="动物成语">動物成語</div>
+        <div class="en-text text-sm font-bold text-[#6a1b9a] mt-1">Animal Idioms</div>
+      </button>
+
+      <button onclick="openModule('quantifier')" class="dash-card text-left rounded-3xl p-6 bg-[#fff3e0] border-b-4 border-[#ffcc80] shadow-sm">
+        <div class="text-4xl mb-3">🔢</div>
+        <div class="text-2xl font-black text-[#352f2b]" data-tc="數量詞" data-sc="数量词">數量詞</div>
+        <div class="en-text text-sm font-bold text-[#ef6c00] mt-1">Quantifiers / Measure Words</div>
+      </button>
+
+      <button onclick="openModule('punct')" class="dash-card text-left rounded-3xl p-6 bg-[#e0f2f1] border-b-4 border-[#80cbc4] shadow-sm">
+        <div class="text-4xl mb-3">✍️</div>
+        <div class="text-2xl font-black text-[#352f2b]" data-tc="標點符號" data-sc="标点符号">標點符號</div>
+        <div class="en-text text-sm font-bold text-[#00695c] mt-1">Punctuation</div>
+      </button>
+
+      <button onclick="openModule('pinyin')" class="dash-card text-left rounded-3xl p-6 bg-[#ede7f6] border-b-4 border-[#b39ddb] shadow-sm">
+        <div class="text-4xl mb-3">🔤</div>
+        <div class="text-2xl font-black text-[#352f2b]" data-tc="拼音學習" data-sc="拼音学习">拼音學習</div>
+        <div class="en-text text-sm font-bold text-[#4527a0] mt-1">Pinyin Workbook</div>
+      </button>
+
+      <button onclick="openModule('prep')" class="dash-card text-left rounded-3xl p-6 bg-[#fbe9e7] border-b-4 border-[#ffab91] shadow-sm">
+        <div class="text-4xl mb-3">🧰</div>
+        <div class="text-2xl font-black text-[#352f2b]" data-tc="備課中心" data-sc="备课中心">備課中心</div>
+        <div class="en-text text-sm font-bold text-[#d84315] mt-1">Lesson Prep & Upload</div>
+      </button>
+
+      <button onclick="openModule('book')" class="dash-card text-left rounded-3xl p-6 bg-[#e8eaf6] border-b-4 border-[#9fa8da] shadow-sm">
+        <div class="text-4xl mb-3">📘</div>
+        <div class="text-2xl font-black text-[#352f2b]" data-tc="繪本閱讀" data-sc="绘本阅读">繪本閱讀</div>
+        <div class="en-text text-sm font-bold text-[#283593] mt-1">Picture Book & Mapping</div>
+      </button>
+    </section>
+
+    <!-- DEDICATED FULL-SCREEN STAGE (7 WORKBOOK MODULES) -->
+    <section id="viewStage" class="hidden flex-1 flex flex-col justify-between bg-[#fffdf9] rounded-3xl border border-[#ece3d2] shadow-lg p-5 sm:p-10 min-h-[76vh]">
+      <div class="flex items-center justify-between border-b border-[#efe7d8] pb-3 mb-6">
+        <h2 id="stageTitle" class="text-2xl sm:text-3xl font-black text-[#352f2b]"></h2>
+        <div id="stageCounter" class="px-4 py-1 rounded-full bg-[#fff8e1] border border-[#ffe082] text-sm font-black text-[#8d6e00]">1 / 1</div>
+      </div>
+
+      <div id="stageBody" class="flex-1 flex flex-col items-center justify-center text-center py-4"></div>
+
+      <div class="flex items-center justify-between pt-6 border-t border-[#efe7d8]">
+        <button id="btnPrevStep" onclick="stepSlide(-1)" class="px-6 py-3 rounded-2xl bg-[#f3ece0] hover:bg-[#e6dccb] font-black text-lg text-[#352f2b] disabled:opacity-35 transition active:scale-95">
+          ← <span data-tc="上一題" data-sc="上一题">上一題</span>
+        </button>
+        <button onclick="speakCurrentSlide()" class="px-6 py-3 rounded-2xl bg-[#f48fb1] hover:bg-[#ec407a] border-b-4 border-[#ad1457] font-black text-lg text-white shadow-sm transition active:scale-95">
+          🔊 <span data-tc="朗讀本題" data-sc="朗读本题">朗讀本題</span>
+        </button>
+        <button id="btnNextStep" onclick="stepSlide(1)" class="px-6 py-3 rounded-2xl bg-[#352f2b] hover:bg-[#4e4640] font-black text-lg text-white disabled:opacity-35 transition active:scale-95">
+          <span data-tc="下一題" data-sc="下一题">下一題</span> →
+        </button>
+      </div>
+    </section>
+
+    <!-- PINYIN LEARNING MODULE (EXACT EMBED) -->
+    <section id="viewPinyin" class="hidden flex-1 bg-[#fffdf9] rounded-3xl border border-[#ece3d2] shadow-lg overflow-hidden min-h-[82vh] flex flex-col">
+      <iframe id="pinyinFrame" title="Pinyin Workbook" class="w-full flex-1 border-0 min-h-[82vh]" allow="autoplay"></iframe>
+    </section>
+
+    <!-- PREP CENTER (備課中心) -->
+    <section id="viewPrep" class="hidden flex-1 bg-[#fffdf9] rounded-3xl border border-[#ece3d2] shadow-lg p-5 sm:p-8 min-h-[76vh]">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#efe7d8] pb-4 mb-5">
+        <h2 class="text-2xl sm:text-3xl font-black text-[#352f2b]" data-tc="備課中心" data-sc="备课中心">備課中心</h2>
+        <div class="flex flex-wrap gap-2">
+          <label class="cursor-pointer px-4 py-2 rounded-xl bg-[#e1f5fe] border border-[#81d4fa] text-[#0277bd] font-bold text-sm hover:brightness-95 transition">
+            📂 <span data-tc="上傳檔案 (.txt/.md/.json)" data-sc="上传文件 (.txt/.md/.json)">上傳檔案 (.txt/.md/.json)</span>
+            <input type="file" accept=".txt,.md,.json" onchange="handlePrepFile(event)" class="hidden" />
+          </label>
+          <button onclick="downloadLessonJson()" class="px-4 py-2 rounded-xl bg-[#e8f5e9] border border-[#a5d6a7] text-[#2e7d32] font-bold text-sm hover:brightness-95 transition">
+            ⬇️ <span data-tc="匯出 lesson.json" data-sc="导出 lesson.json">匯出 lesson.json</span>
+          </button>
+                    <button onclick="restoreDefaults()" class="px-4 py-2 rounded-xl bg-[#f3ece0] border border-[#dfd3be] text-[#352f2b] font-bold text-sm hover:bg-[#e7decb] transition">
+            ↺ <span data-tc="還原《三隻小豬》預設" data-sc="还原《三只小猪》预设">還原《三隻小豬》預設</span>
+          </button>
+        </div>
+      </div>
+
+      <textarea id="prepInput" rows="8" placeholder="在此貼上課文、詞語（如：丟臉 diū liǎn - lose face）、句子或 JSON..." class="w-full rounded-2xl border-2 border-[#e3d8c6] p-4 text-base focus:outline-none focus:border-[#f48fb1] bg-white"></textarea>
+
+      <div class="flex flex-wrap items-center gap-3 mt-4">
+        <button onclick="generateFromPrep()" class="px-6 py-3 rounded-2xl bg-[#352f2b] hover:bg-[#4e4640] text-white font-black text-base transition active:scale-95">
+          ✨ <span data-tc="一鍵生成練習並儲存" data-sc="一键生成练习并保存">一鍵生成練習並儲存</span>
+        </button>
+        <span id="prepStatus" class="text-sm font-bold text-[#2e7d32]"></span>
+      </div>
+
+      <div class="mt-6">
+        <div class="text-sm font-bold text-[#6e645e] mb-2" data-tc="當前題庫 JSON 預覽：" data-sc="当前题库 JSON 预览：">當前題庫 JSON 預覽：</div>
+        <pre id="prepJsonPreview" class="bg-[#faf6ee] border border-[#e3d8c6] rounded-2xl p-4 text-xs overflow-auto max-h-60 font-mono"></pre>
+      </div>
+    </section>
+
+    <!-- PICTURE BOOK MODULE (繪本閱讀 & 對應練習) -->
+    <section id="viewBook" class="hidden flex-1 bg-[#fffdf9] rounded-3xl border border-[#ece3d2] shadow-lg p-5 sm:p-8 min-h-[76vh] flex flex-col gap-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#efe7d8] pb-4">
+        <div>
+          <h2 class="text-2xl sm:text-3xl font-black text-[#352f2b]" data-tc="繪本閱讀與對應練習" data-sc="绘本阅读与对应练习">繪本閱讀與對應練習</h2>
+          <div class="en-text text-sm font-bold text-[#283593] mt-0.5">Upload any number of pages, read first, then map words/idioms/sentences to exercises</div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="cursor-pointer px-4 py-2 rounded-xl bg-[#e8eaf6] border border-[#9fa8da] text-[#283593] font-black text-sm hover:brightness-95 transition">
+            🖼️ <span data-tc="上傳繪本圖片（可多選）" data-sc="上传绘本图片（可多选）">上傳繪本圖片（可多選）</span>
+            <input id="bookUploadInput" type="file" accept="image/*" multiple onchange="handleBookImages(event)" class="hidden" />
+          </label>
+          <button type="button" onclick="clearBookPages()" class="px-3.5 py-2 rounded-xl bg-[#f3ece0] border border-[#dfd3be] text-[#352f2b] font-bold text-sm hover:bg-[#fce4ec] transition">
+            🗑️ <span data-tc="清空繪本" data-sc="清空绘本">清空繪本</span>
+          </button>
+          <button type="button" onclick="openModule('prep')" class="px-3.5 py-2 rounded-xl bg-[#352f2b] text-white font-bold text-sm hover:bg-[#4e4640] transition">
+            🧰 <span data-tc="查看題庫" data-sc="查看题库">查看題庫</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mode Switcher: 1. Read Picture Book  2. Teacher Mapping & Sync -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex bg-[#f3ece0] p-1 rounded-xl border border-[#e3d8c6]">
+          <button id="btnBookRead" type="button" onclick="setBookMode('read')" class="px-4 py-1.5 rounded-lg text-sm font-black bg-white text-[#283593] shadow-sm">
+            1. <span data-tc="先看繪本" data-sc="先看绘本">先看繪本</span>
+          </button>
+          <button id="btnBookMap" type="button" onclick="setBookMode('map')" class="px-4 py-1.5 rounded-lg text-sm font-black text-[#6e645e]">
+            2. <span data-tc="老師標註與分配練習" data-sc="老师标注与分配练习">老師標註與分配練習</span>
+          </button>
+        </div>
+        <div id="bookPageInfo" class="px-3.5 py-1 rounded-full bg-[#fff8e1] border border-[#ffe082] text-sm font-black text-[#8d6e00]">0 / 0 頁</div>
+      </div>
+
+      <!-- Mode 1: Full-screen Picture Book Reader -->
+      <div id="bookReadPanel" class="flex-1 flex flex-col gap-4">
+        <div id="bookThumbStrip" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+
+        <div class="flex-1 rounded-3xl bg-[#faf6ee] border-2 border-[#ece3d2] p-4 sm:p-6 flex flex-col items-center justify-center min-h-[46vh] relative">
+          <img id="bookActiveImg" alt="繪本頁面" class="hidden max-h-[56vh] w-auto max-w-full rounded-2xl shadow-md object-contain bg-white" />
+          <div id="bookEmptyState" class="text-center py-10 px-4">
+            <div class="text-6xl mb-3">📘</div>
+            <div class="text-xl font-black text-[#352f2b]" data-tc="請先上傳繪本圖片（頁數不限）" data-sc="请先上传绘本图片（页数不限）">請先上傳繪本圖片（頁數不限）</div>
+            <div class="text-sm font-bold text-[#6e645e] mt-1" data-tc="講完故事後，切到「老師標註與分配練習」填入詞語、成語或句子，即可同步到各練習版塊。" data-sc="讲完故事后，切到「老师标注与分配练习」填入词语、成语或句子，即可同步到各练习板块。">講完故事後，切到「老師標註與分配練習」填入詞語、成語或句子，即可同步到各練習版塊。</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="stepBookPage(-1)" class="px-5 py-2.5 rounded-2xl bg-[#f3ece0] hover:bg-[#e6dccb] font-black text-[#352f2b]">← <span data-tc="上一頁" data-sc="上一页">上一頁</span></button>
+            <button type="button" onclick="stepBookPage(1)" class="px-5 py-2.5 rounded-2xl bg-[#352f2b] hover:bg-[#4e4640] font-black text-white">下一頁 →</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="setBookMode('map')" class="px-5 py-2.5 rounded-2xl bg-[#fce4ec] border-b-4 border-[#f48fb1] font-black text-[#ad1457]">
+              ✍️ <span data-tc="讀完去分配練習" data-sc="读完去分配练习">讀完去分配練習</span>
+            </button>
+            <button type="button" onclick="openModule('vocab')" class="px-5 py-2.5 rounded-2xl bg-[#e8f5e9] border-b-4 border-[#a5d6a7] font-black text-[#2e7d32]">
+              🎯 <span data-tc="直接開始詞語練習" data-sc="直接开始词语练习">直接開始詞語練習</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode 2: Teacher Mapping Panel -->
+      <div id="bookMapPanel" class="hidden flex-1 flex flex-col gap-5">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="rounded-2xl bg-[#fce4ec]/55 border border-[#f48fb1]/60 p-4">
+            <label class="block text-sm font-black text-[#ad1457] mb-1.5">📖 <span data-tc="教授詞語（每行一詞，可加 拼音 / 英文 / 解釋）" data-sc="教授词语（每行一词，可加 拼音 / 英文 / 解释）">教授詞語（每行一詞，可加 拼音 / 英文 / 解釋）</span></label>
+            <textarea id="mapVocabInput" rows="4" placeholder="例如：&#10;秘密 | mì mì | secret | 不讓別人知道的事情&#10;冷靜 | lěng jìng | calm | 情緒沉着" class="w-full rounded-xl border border-[#e3d8c6] p-3 text-sm bg-white"></textarea>
+          </div>
+
+          <div class="rounded-2xl bg-[#f3e5f5]/60 border border-[#ce93d8]/60 p-4">
+            <label class="block text-sm font-black text-[#6a1b9a] mb-1.5">🐺 <span data-tc="動物成語（每行：題面 | 答案 | 英文）" data-sc="动物成语（每行：题面 | 答案 | 英文）">動物成語（每行：題面 | 答案 | 英文）</span></label>
+            <textarea id="mapIdiomInput" rows="4" placeholder="例如：&#10;井底之＿ | 井底之蛙 | frog in a well&#10;亡＿補牢 | 亡羊補牢 | better late than never" class="w-full rounded-xl border border-[#e3d8c6] p-3 text-sm bg-white"></textarea>
+          </div>
+
+          <div class="rounded-2xl bg-[#fff8e1]/80 border border-[#ffe082] p-4">
+            <label class="block text-sm font-black text-[#8d6e00] mb-1.5">⚡ <span data-tc="句式「一…就…」／句式練習（每行：原句 | 改寫答案 | 英文）" data-sc="句式「一…就…」／句式练习（每行：原句 | 改写答案 | 英文）">句式「一…就…」／句式練習（每行：原句 | 改寫答案 | 英文）</span></label>
+            <textarea id="mapYijiuInput" rows="3" placeholder="例如：&#10;聽到鈴聲。同學走進課室。 | 一聽到鈴聲，同學就走進課室。 | As soon as the bell rang..." class="w-full rounded-xl border border-[#e3d8c6] p-3 text-sm bg-white"></textarea>
+          </div>
+
+          <div class="rounded-2xl bg-[#e0f2f1]/70 border border-[#80cbc4] p-4">
+            <label class="block text-sm font-black text-[#00695c] mb-1.5">✍️ <span data-tc="標點符號與數量詞（標點每行：無標點句 | 正確標點句）" data-sc="标点符号与数量词（标点每行：无标点句 | 正确标点句）">標點符號與數量詞（標點每行：無標點句 | 正確標點句）</span></label>
+            <textarea id="mapPunctInput" rows="3" placeholder="例如：&#10;太好了 我們出發吧 | 「太好了！」我們出發吧。" class="w-full rounded-xl border border-[#e3d8c6] p-3 text-sm bg-white"></textarea>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" onclick="applyBookMapping()" class="px-6 py-3 rounded-2xl bg-[#283593] hover:bg-[#1a237e] text-white font-black text-base transition active:scale-95">
+            ✅ <span data-tc="分配到各練習版塊並儲存" data-sc="分配到各练习板块并保存">分配到各練習版塊並儲存</span>
+          </button>
+          <button type="button" onclick="appendBookMapping()" class="px-5 py-3 rounded-2xl bg-[#e8f5e9] border border-[#a5d6a7] text-[#2e7d32] font-black text-base transition active:scale-95">
+            ➕ <span data-tc="追加到現有題庫" data-sc="追加到现有题库">追加到現有題庫</span>
+          </button>
+          <span id="bookMapStatus" class="text-sm font-black text-[#2e7d32]"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Half-Screen JWB Blackboard Panel -->
+  <aside id="jwbPanel" aria-label="JWB 板書">
+    <div class="px-4 py-3 bg-[#f9f3e8] border-b border-[#e6dccb] flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="px-2.5 py-0.5 rounded-lg bg-[#352f2b] text-white text-xs font-black">JWB</span>
+        <span class="font-black text-base text-[#352f2b]" data-tc="半屏板書" data-sc="半屏板书">半屏板書</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <a href="https://chaulede.github.io/JWB/" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-[#e1f5fe] text-[#0277bd] text-xs font-black hover:brightness-95">↗ JWB</a>
+        <button type="button" onclick="jwbSpeakAll()" class="px-2.5 py-1 rounded-lg bg-[#fce4ec] text-[#ad1457] text-xs font-black hover:bg-[#f8bbd0]">🔊 朗讀</button>
+        <button type="button" onclick="jwbClearBoard()" class="px-2.5 py-1 rounded-lg bg-white border border-[#dfd3be] text-[#c62828] text-xs font-black hover:bg-[#fce4ec]">清空</button>
+        <button type="button" onclick="toggleJwbSplit()" class="px-2.5 py-1 rounded-lg bg-[#352f2b] text-white text-xs font-black">✕</button>
+      </div>
+    </div>
+
+    <div class="p-3 border-b border-[#efe7d8] bg-white flex flex-col gap-2">
+      <textarea id="jwbInput" rows="2" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();jwbAddNote();}" placeholder="輸入板書詞語/句子，按 Enter 自動加拼音與翻譯..." class="w-full rounded-xl border-2 border-[#e3d8c6] px-3 py-2 text-base font-bold focus:outline-none focus:border-[#f48fb1]"></textarea>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="jwbAddNote()" class="px-3.5 py-1.5 rounded-xl bg-[#352f2b] text-white text-xs font-black hover:bg-[#4e4640]">+ 上板書</button>
+          <button type="button" onclick="jwbImportCurrentSlide()" class="px-3 py-1.5 rounded-xl bg-[#e1f5fe] border border-[#81d4fa] text-[#0277bd] text-xs font-black">↙ 帶入本題</button>
+        </div>
+        <select id="jwbTargetLang" class="rounded-lg border border-[#dfd3be] bg-[#faf6ee] px-2 py-1 text-xs font-bold text-[#352f2b]">
+          <option value="en">翻譯: English</option>
+          <option value="vi">翻譯: Tiếng Việt</option>
+          <option value="fr">翻譯: Français</option>
+          <option value="ja">翻譯: 日本語</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="jwbCards" class="flex-1 overflow-y-auto p-3.5 space-y-3"></div>
+  </aside>
+  </div>
+
+  <!-- Floating Whiteboard Annotation Toolbar (Collapsible) -->
+  <div id="wbDock" style="z-index: 100;" class="wb-dock fixed z-[100] flex items-center gap-1.5 bg-[#fffdf9]/95 backdrop-blur border border-[#dfd3be] rounded-full px-2.5 py-1.5 shadow-xl">
+    <button onclick="toggleWbDock()" title="收起/展開畫筆" class="px-2 py-1 rounded-full text-xs font-black text-[#6e645e] hover:bg-[#f3ece0]">🧰</button>
+    <div class="wb-items flex items-center gap-1.5">
+      <button onclick="setTool('none')" id="toolNone" class="wb-btn px-2.5 py-1 rounded-full text-xs font-black bg-[#352f2b] text-white">🖱️</button>
+      <button onclick="setTool('pen')" id="toolPen" class="wb-btn px-2.5 py-1 rounded-full text-xs font-black text-[#352f2b] hover:bg-[#f3ece0]">✏️</button>
+      <button onclick="setTool('laser')" id="toolLaser" class="wb-btn px-2.5 py-1 rounded-full text-xs font-black text-[#352f2b] hover:bg-[#f3ece0]">🔴</button>
+      <button onclick="setTool('eraser')" id="toolEraser" class="wb-btn px-2.5 py-1 rounded-full text-xs font-black text-[#352f2b] hover:bg-[#f3ece0]">🧽</button>
+      <input type="color" id="penColor" value="#e53935" class="w-6 h-6 rounded-full cursor-pointer border-0" />
+      <button onclick="clearCanvas()" class="px-2.5 py-1 rounded-full text-xs font-black text-[#c62828] hover:bg-[#fce4ec]">🗑️</button>
+    </div>
+  </div>
+  <canvas id="drawCanvas"></canvas>
+  <div id="laserDot"></div>
+
+  <script>
+    // =========================================================
+    // 1. DEFAULT WORKBOOK DATA (《三隻小豬的真實故事》)
+    // =========================================================
+    const DEFAULT_DATA = {
+      vocab: [
+        { tc: '丟臉', sc: '丢脸', py: 'diū liǎn', en: 'lose face / feel embarrassed', def_tc: '感到難堪或羞恥', def_sc: '感到难堪或羞耻' },
+        { tc: '冷靜', sc: '冷静', py: 'lěng jìng', en: 'calm / composed', def_tc: '情緒沉着、不衝動', def_sc: '情绪沉着、不冲动' },
+        { tc: '秘密', sc: '秘密', py: 'mì mì', en: 'secret', def_tc: '不讓別人知道的事情', def_sc: '不让别人知道的事情' },
+        { tc: '冤枉', sc: '冤枉', py: 'yuān wang', en: 'wronged / falsely accused', def_tc: '被無辜指責、誣陷', def_sc: '被无辜指责、诬陷' },
+        { tc: '刺激', sc: '刺激', py: 'cì jī', en: 'exciting / thrilling', def_tc: '精神振作、情緒激動', def_sc: '精神振作、情绪激动' },
+        { tc: '打算', sc: '打算', py: 'dǎ suàn', en: 'plan / intend', def_tc: '心裏預先計劃', def_sc: '心里预先计划' },
+        { tc: '竟然', sc: '竟然', py: 'jìng rán', en: 'unexpectedly / surprisingly', def_tc: '出乎意料、意想不到', def_sc: '出乎意料、意想不到' }
+      ],
+      match: [
+        { q_tc: '不讓別人知道的事情', q_sc: '不让别人知道的事情', en: 'something kept from others', a_tc: '秘密', a_sc: '秘密' },
+        { q_tc: '心裏預先計劃', q_sc: '心里预先计划', en: 'to plan ahead in mind', a_tc: '打算', a_sc: '打算' },
+        { q_tc: '感到難堪或羞恥', q_sc: '感到难堪或羞耻', en: 'to feel ashamed or embarrassed', a_tc: '丟臉', a_sc: '丢脸' },
+        { q_tc: '出乎意料、意想不到', q_sc: '出乎意料、意想不到', en: 'unexpected / surprising', a_tc: '竟然', a_sc: '竟然' },
+        { q_tc: '情緒沉着、不衝動', q_sc: '情绪沉着、不冲动', en: 'calm and not impulsive', a_tc: '冷靜', a_sc: '冷静' },
+        { q_tc: '精神振作、情緒激動', q_sc: '精神振作、情绪激动', en: 'excited and thrilled', a_tc: '刺激', a_sc: '刺激' },
+        { q_tc: '被無辜指責、誣陷', q_sc: '被无辜指责、诬陷', en: 'falsely accused', a_tc: '冤枉', a_sc: '冤枉' }
+      ],
+      yijiu: [
+        { q_tc: '阿力聽到豬小弟說奶奶的壞話，開始抓狂。', q_sc: '阿力听到猪小弟说奶奶的坏话，开始抓狂。', en: 'As soon as Al heard the little pig insult his granny, he went wild.', a_tc: '阿力一聽到豬小弟說奶奶的壞話，就開始抓狂。', a_sc: '阿力一听到猪小弟说奶奶的坏话，就开始抓狂。' },
+        { q_tc: '阿力看到小豬死了，想把牠吃掉。', q_sc: '阿力看到小猪死了，想把它吃掉。', en: 'As soon as Al saw the pig died, he wanted to eat it.', a_tc: '阿力一看到小豬死了，就想把牠吃掉。', a_sc: '阿力一看到小猪死了，就想把它吃掉。' },
+        { q_tc: '姐姐聽到動聽的音樂。姐姐唱起歌來。', q_sc: '姐姐听到动听的音乐。姐姐唱起歌来。', en: 'As soon as my sister heard the lovely music, she started singing.', a_tc: '姐姐一聽到動聽的音樂，就唱起歌來。', a_sc: '姐姐一听到动听的音乐，就唱起歌来。' },
+        { q_tc: '火警鐘聲響起。同學迅速地離開課室。', q_sc: '火警钟声响起。同学迅速地离开课室。', en: 'As soon as the fire alarm rang, the students left the classroom quickly.', a_tc: '火警鐘聲一響起，同學就迅速地離開課室。', a_sc: '火警钟声一响起，同学就迅速地离开课室。' }
+      ],
+      que: [
+        { q_tc: '哪句正確運用「卻」？\nA. 妹妹病了兩天，卻一直留在家中休息。\nB. 妹妹病了兩天，卻一直不肯吃藥。', q_sc: '哪句正确运用「却」？\nA. 妹妹病了两天，却一直留在家中休息。\nB. 妹妹病了两天，却一直不肯吃药。', en: 'Which sentence uses "yet" (卻) correctly?', a_tc: 'B（前後有轉折關係）', a_sc: 'B（前后有转折关系）' },
+        { q_tc: '哪句正確運用「卻」？\nA. 俊杰讀三年級了，卻還不會自己收拾書包。\nB. 俊杰讀三年級了，卻會自動自覺收拾書包。', q_sc: '哪句正确运用「却」？\nA. 俊杰读三年级了，却还不会自己收拾书包。\nB. 俊杰读三年级了，却会自动自觉收拾书包。', en: 'Which sentence uses "yet" (卻) correctly?', a_tc: 'A（轉折對比）', a_sc: 'A（转折对比）' },
+        { q_tc: '續寫：雖然柏謙說知錯了，……', q_sc: '续写：虽然柏谦说知错了，……', en: 'Continue with "yet": Although he said he knew he was wrong...', a_tc: '範例：雖然柏謙說知錯了，卻沒有向同學道歉。', a_sc: '范例：虽然柏谦说知错了，却没有向同学道歉。' }
+      ],
+      idiom: [
+        { q_tc: '🐸 井底之＿', q_sc: '🐸 井底之＿', en: 'a frog in a well (narrow perspective)', a_tc: '井底之蛙', a_sc: '井底之蛙' },
+        { q_tc: '🐯🐍 虎頭＿尾', q_sc: '🐯🐍 虎头＿尾', en: 'strong start, weak finish', a_tc: '虎頭蛇尾', a_sc: '虎头蛇尾' },
+        { q_tc: '🐎🌸 ＿馬看花（比喻粗略地觀察事物）', q_sc: '🐎🌸 ＿马看花（比喻粗略地观察事物）', en: 'looking at flowers on horseback (superficial glance)', a_tc: '走馬看花', a_sc: '走马看花' },
+        { q_tc: '🐑🔧 亡＿補牢', q_sc: '🐑🔧 亡＿补牢', en: 'better late than never', a_tc: '亡羊補牢', a_sc: '亡羊补牢' },
+        { q_tc: '🐦🔇 鴉＿無聲（非常安靜）', q_sc: '🐦🔇 鸦＿无声（非常安静）', en: 'completely silent', a_tc: '鴉雀無聲', a_sc: '鸦雀无声' }
+      ],
+      quantifier: [
+        { q_tc: '有一（　）大野狼看到一（　）小羊。', q_sc: '有一（　）大野狼看到一（　）小羊。', en: 'A big bad wolf saw a flock of little sheep.', a_tc: '隻 / 群', a_sc: '只 / 群' },
+        { q_tc: '一（　）眼睫毛掉進姐姐的眼裏。', q_sc: '一（　）眼睫毛掉进姐姐的眼里。', en: 'An eyelash fell into my sister’s eye.', a_tc: '根', a_sc: '根' },
+        { q_tc: '夏夜裏的一（　）星星。', q_sc: '夏夜里的一（　）星星。', en: 'A cluster/sky full of stars in the summer night.', a_tc: '群 / 顆', a_sc: '群 / 颗' },
+        { q_tc: '一（　）駿馬在草原上奔跑。', q_sc: '一（　）骏马在草原上奔跑。', en: 'A horse running on the grassland.', a_tc: '匹', a_sc: '匹' }
+      ],
+      punct: [
+        { q_tc: '太好了 家盈一聽到老師宣佈的好消息就高興得手舞足蹈', q_sc: '太好了 家盈一听到老师宣布的好消息就高兴得手舞足蹈', en: 'Hooray! Hearing the good news, she danced with joy.', a_tc: '「太好了！」家盈一聽到老師宣佈的好消息，就高興得手舞足蹈。', a_sc: '“太好了！”家盈一听到老师宣布的好消息，就高兴得手舞足蹈。' },
+        { q_tc: '以真難過地對媽媽說 我的手錶壞了該怎麼辦', q_sc: '以真难过地对妈妈说 我的手表坏了该怎么办', en: 'She said sadly to Mom: "My watch is broken, what should I do?"', a_tc: '以真難過地對媽媽說：「我的手錶壞了，該怎麼辦？」', a_sc: '以真难过地对妈妈说：“我的手表坏了，该怎么办？”' },
+        { q_tc: '你知道在這次足球比賽中 誰射進了關鍵的一球 我真佩服他', q_sc: '你知道在这次足球比赛中 谁射进了关键的一球 我真佩服他', en: 'Do you know who scored the key goal? I really admire him!', a_tc: '你知道在這次足球比賽中，誰射進了關鍵的一球嗎？我真佩服他！', a_sc: '你知道在这次足球比赛中，谁射进了关键的一球吗？我真佩服他！' }
+      ]
+    };
+
+    let DATA = JSON.parse(localStorage.getItem('hk_chi_data_v1') || 'null') || JSON.parse(JSON.stringify(DEFAULT_DATA));
+
+    // =========================================================
+    // 2. STATE & CONTROLS
+    // =========================================================
+    let state = {
+      ttsOn: true,
+      speed: 0.65,
+      showPy: true,
+      showEN: false,
+      script: 'tc', // 'tc' | 'sc'
+      showAns: false,
+      stars: 0,
+      curMod: null,
+      curIdx: 0,
+      pyInit: 'b',
+      pyTab: 'examples'
+    };
+
+    const MOD_TITLES = {
+      vocab: { tc: '重點詞語', sc: '重点词语' },
+      match: { tc: '詞語配對', sc: '词语配对' },
+      pattern: { tc: '句式練習', sc: '句式练习' },
+      idiom: { tc: '動物成語', sc: '动物成语' },
+      quantifier: { tc: '數量詞', sc: '数量词' },
+      punct: { tc: '標點符號', sc: '标点符号' }
+    };
+
+    let mandarinVoice = null;
+    function initVoice() {
+      if (!('speechSynthesis' in window)) return;
+      const pick = () => {
+        const vs = speechSynthesis.getVoices() || [];
+        const ok = vs.filter(v => {
+          const l = (v.lang || '').toLowerCase();
+          const n = (v.name || '').toLowerCase();
+          if (l.includes('hk') || l.includes('yue') || n.includes('cantonese') || n.includes('粤')) return false;
+          return l === 'zh-cn' || l.startsWith('cmn') || l.includes('zh-sg') || n.includes('mandarin');
+        });
+        mandarinVoice = ok.find(v => (v.lang || '').toLowerCase() === 'zh-cn') || ok[0] || vs.find(v => (v.lang || '').toLowerCase() === 'zh-cn') || null;
+      };
+      pick();
+      speechSynthesis.onvoiceschanged = pick;
+    }
+
+    function speak(text) {
+      if (!state.ttsOn || !('speechSynthesis' in window)) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'zh-CN';
+      if (mandarinVoice) u.voice = mandarinVoice;
+      u.rate = state.speed;
+      speechSynthesis.speak(u);
+    }
+
+    function toggleTTS() {
+      state.ttsOn = !state.ttsOn;
+      if (!state.ttsOn && 'speechSynthesis' in window) speechSynthesis.cancel();
+      document.getElementById('btnTTS').textContent = state.ttsOn ? '🔊 朗讀: 開' : '🔇 朗讀: 關';
+      document.getElementById('speedWrap').style.display = state.ttsOn ? 'flex' : 'none';
+    }
+    function setSpeed(s) {
+      state.speed = s;
+      document.querySelectorAll('.spd-btn').forEach(b => {
+        const act = Number(b.dataset.spd) === s;
+        b.className = act ? 'spd-btn px-2 py-1 rounded-lg bg-white text-[#ad1457] shadow-sm' : 'spd-btn px-2 py-1 rounded-lg text-[#6e645e]';
+      });
+    }
+    function togglePinyin() {
+      state.showPy = !state.showPy;
+      document.body.classList.toggle('hide-pinyin', !state.showPy);
+      document.getElementById('btnPy').textContent = state.showPy ? '拼音: 開' : '拼音: 關';
+    }
+    function toggleEN() {
+      state.showEN = !state.showEN;
+      document.body.classList.toggle('hide-en', !state.showEN);
+      document.getElementById('btnEN').textContent = state.showEN ? 'EN: 開' : 'EN: 關';
+    }
+    function toggleScript() {
+      state.script = state.script === 'tc' ? 'sc' : 'tc';
+      document.body.classList.toggle('script-sc', state.script === 'sc');
+      document.querySelectorAll('[data-tc]').forEach(el => {
+        el.textContent = state.script === 'tc' ? el.dataset.tc : el.dataset.sc;
+      });
+      document.getElementById('brandTitle').textContent = state.script === 'tc' ? '香港小學中文互動學習' : '香港小学中文互动学习';
+      if (state.curMod && state.curMod !== 'pinyin' && state.curMod !== 'prep') renderSlide();
+    }
+    function toggleAns() {
+      state.showAns = !state.showAns;
+      document.body.classList.toggle('hide-ans', !state.showAns);
+      document.getElementById('btnAns').textContent = state.showAns ? '答案: 開' : '答案: 關';
+    }
+    function addStar() {
+      state.stars++;
+      document.getElementById('starCount').textContent = state.stars;
+    }
+
+    // =========================================================
+    // 3. NAVIGATION & STAGE RENDERING
+    // =========================================================
+    function goHome() {
+      state.curMod = null;
+      document.getElementById('viewHome').classList.remove('hidden');
+      document.getElementById('viewStage').classList.add('hidden');
+      document.getElementById('viewPinyin').classList.add('hidden');
+      document.getElementById('viewPrep').classList.add('hidden');
+      document.getElementById('viewBook').classList.add('hidden');
+      document.getElementById('btnBack').classList.add('hidden');
+    }
+
+    function openModule(mod) {
+      state.curMod = mod;
+      state.curIdx = 0;
+      document.getElementById('viewHome').classList.add('hidden');
+      document.getElementById('btnBack').classList.remove('hidden');
+      document.getElementById('viewStage').classList.add('hidden');
+      document.getElementById('viewPinyin').classList.add('hidden');
+      document.getElementById('viewPrep').classList.add('hidden');
+      document.getElementById('viewBook').classList.add('hidden');
+
+      if (mod === 'book') {
+        document.getElementById('viewBook').classList.remove('hidden');
+        renderBookReader();
+      } else if (mod === 'pinyin') {
+        document.getElementById('viewPinyin').classList.remove('hidden');
+        renderPinyinModule();
+      } else if (mod === 'prep') {
+        document.getElementById('viewPrep').classList.remove('hidden');
+        document.getElementById('prepJsonPreview').textContent = JSON.stringify(DATA, null, 2);
+      } else {
+        if (mod === 'pattern') buildRotatingPatternDeck();
+        document.getElementById('viewStage').classList.remove('hidden');
+        renderSlide();
+      }
+    }
+
+    const EXTRA_PATTERNS = [
+      {
+        tag_tc: '句式：雖然……但是……',
+        tag_sc: '句式：虽然……但是……',
+        q_tc: '這座房子很小。這座房子很堅固。',
+        q_sc: '这座房子很小。这座房子很坚固。',
+        en: 'Although the house is small, it is very sturdy.',
+        a_tc: '雖然這座房子很小，但是很堅固。',
+        a_sc: '虽然这座房子很小，但是很坚固。'
+      },
+      {
+        tag_tc: '句式：不但……還……',
+        tag_sc: '句式：不但……还……',
+        q_tc: '小豬會蓋房子。小豬會種菜。',
+        q_sc: '小猪会盖房子。小猪会种菜。',
+        en: 'The little pig can not only build houses, but also grow vegetables.',
+        a_tc: '小豬不但會蓋房子，還會種菜。',
+        a_sc: '小猪不但会盖房子，还会种菜。'
+      },
+      {
+        tag_tc: '句式：因為……所以……',
+        tag_sc: '句式：因为……所以……',
+        q_tc: '大野狼吹不倒磚屋。大野狼只好離開。',
+        q_sc: '大野狼吹不倒砖屋。大野狼只好离开。',
+        en: 'Because the wolf could not blow down the brick house, he had to leave.',
+        a_tc: '因為大野狼吹不倒磚屋，所以只好離開。',
+        a_sc: '因为大野狼吹不倒砖屋，所以只好离开。'
+      }
+    ];
+
+    let patternSessionCount = 0;
+
+    function buildRotatingPatternDeck() {
+      patternSessionCount++;
+      const pool = [];
+      (DATA.yijiu || []).forEach(x => pool.push({ ...x, tag_tc: '句式：一……就……', tag_sc: '句式：一……就……' }));
+      (DATA.que || []).forEach(x => pool.push({ ...x, tag_tc: '句式：……卻……', tag_sc: '句式：……却……' }));
+      EXTRA_PATTERNS.forEach(x => pool.push({ ...x }));
+
+      // Interleave so adjacent questions use different sentence patterns, and rotate start each session
+      const buckets = new Map();
+      pool.forEach(item => {
+        const key = item.tag_tc || '句式';
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(item);
+      });
+      const keys = Array.from(buckets.keys());
+      const offset = patternSessionCount % Math.max(1, keys.length);
+      const rotatedKeys = keys.slice(offset).concat(keys.slice(0, offset));
+
+      const interleaved = [];
+      let added = true;
+      let round = 0;
+      while (added) {
+        added = false;
+        for (const k of rotatedKeys) {
+          const arr = buckets.get(k);
+          if (round < arr.length) {
+            const pick = { ...arr[round] };
+            // Rotate within same pattern across sessions
+            if (arr.length > 1) {
+              const shifted = arr[(round + patternSessionCount) % arr.length];
+              pick.q_tc = shifted.q_tc; pick.q_sc = shifted.q_sc;
+              pick.a_tc = shifted.a_tc; pick.a_sc = shifted.a_sc;
+              pick.en = shifted.en;
+            }
+            interleaved.push(pick);
+            added = true;
+          }
+        }
+        round++;
+      }
+      DATA.pattern = interleaved;
+    }
+
+    function stepSlide(d) {
+      const list = DATA[state.curMod] || [];
+      const next = state.curIdx + d;
+      if (next >= 0 && next < list.length) {
+        state.curIdx = next;
+        renderSlide();
+      }
+    }
+
+    function renderSlide() {
+      const list = DATA[state.curMod] || [];
+      const item = list[state.curIdx];
+      const sc = state.script === 'sc';
+      document.getElementById('stageTitle').textContent = MOD_TITLES[state.curMod][sc ? 'sc' : 'tc'];
+      document.getElementById('stageCounter').textContent = `${state.curIdx + 1} / ${list.length}`;
+      document.getElementById('btnPrevStep').disabled = state.curIdx === 0;
+      document.getElementById('btnNextStep').disabled = state.curIdx >= list.length - 1;
+
+      const body = document.getElementById('stageBody');
+      if (!item) { body.innerHTML = '<div class="text-xl text-gray-500">暫無題目</div>'; return; }
+
+      if (state.curMod === 'vocab') {
+        const w = sc ? item.sc : item.tc;
+        const d = sc ? item.def_sc : item.def_tc;
+        body.innerHTML = `
+          <div onclick="speak('${w}')" class="speakable p-6 rounded-3xl">
+            <div class="py-text font-pinyin text-3xl sm:text-4xl font-bold text-[#ad1457] mb-2">${item.py || ''}</div>
+            <div class="text-6xl sm:text-8xl font-black text-[#352f2b] tracking-widest mb-4">${w}</div>
+            <div class="en-text text-2xl sm:text-3xl font-bold text-[#0277bd] mb-4">${item.en || ''}</div>
+            <div class="inline-block px-6 py-3 rounded-2xl bg-[#fff8e1] border border-[#ffe082] text-2xl font-bold text-[#5d4037]">${d || ''}</div>
+          </div>`;
+      } else if (state.curMod === 'punct') {
+        const q = sc ? item.q_sc : item.q_tc;
+        const a = sc ? item.a_sc : item.a_tc;
+        const punctSet = new Set(['，', '。', '！', '？', '、', '：', '；', '「', '」', '『', '』', '《', '》', '“', '”', '‘', '’']);
+        const cleanAns = a.replace(/^(範例|范例|答案)[:：]\s*/, '');
+        const segments = [];
+        let slotIdx = 0;
+
+        for (let i = 0; i < cleanAns.length; i++) {
+          const ch = cleanAns[i];
+          if (punctSet.has(ch)) {
+            segments.push(`<button type="button" data-slot="${slotIdx}" data-expected="${ch}" onclick="selectPunctSlot(${slotIdx})" class="punct-slot ${slotIdx===0?'active':''}" title="點擊填入標點">　</button>`);
+            slotIdx++;
+          } else {
+            segments.push(`<span class="stage-question font-black text-[#352f2b]">${ch}</span>`);
+          }
+        }
+
+        const chips = ['，', '。', '！', '？', '、', '：', '「', '」', '《', '》'];
+        body.innerHTML = `
+          <div class="w-full max-w-5xl">
+            <div class="p-5 sm:p-6 rounded-3xl bg-[#fce4ec]/65 border border-[#f48fb1]/50 flex flex-wrap items-center justify-center gap-y-2 leading-relaxed">
+              ${segments.join('')}
+            </div>
+            <div class="mt-3 flex flex-wrap items-center justify-center gap-3">
+              <button type="button" onclick="speak(\`${cleanAns.replace(/`/g,'')}\`)" class="px-4 py-1.5 rounded-xl bg-white border border-[#f48fb1] text-sm font-black text-[#ad1457] hover:bg-[#fce4ec]">🔊 朗讀句子</button>
+              <button type="button" onclick="checkPunctSlots()" class="px-4 py-1.5 rounded-xl bg-[#e8f5e9] border border-[#a5d6a7] text-sm font-black text-[#2e7d32] hover:brightness-95">✓ 檢查作答</button>
+              <span id="punctFeedback" class="text-sm font-black text-[#352f2b]"></span>
+            </div>
+            <div class="en-text text-xl sm:text-2xl font-bold text-[#0277bd] mt-3">${item.en || ''}</div>
+            <div class="flex flex-wrap items-center justify-center gap-2 mt-5">
+              ${chips.map(ch => `<button type="button" onclick="insertPunct('${ch}')" class="punct-chip">${ch}</button>`).join('')}
+              <button type="button" onclick="clearPunctSlots()" class="px-3 h-[44px] rounded-xl bg-[#f3ece0] border border-[#dfd3be] text-sm font-black text-[#6e645e] hover:bg-[#e7decb]">清空</button>
+            </div>
+            <div class="ans-box mt-6 px-7 py-4 rounded-2xl bg-[#e8f5e9] border-2 border-[#a5d6a7] text-xl sm:text-3xl font-black text-[#2e7d32] inline-block">
+              答案：${a}
+            </div>
+          </div>`;
+      } else {
+        const q = sc ? item.q_sc : item.q_tc;
+        const a = sc ? item.a_sc : item.a_tc;
+        const tag = state.curMod === 'pattern' ? (sc ? (item.tag_sc || item.tag_tc || '') : (item.tag_tc || item.tag_sc || '')) : '';
+        body.innerHTML = `
+          ${tag ? `<div class="mb-4 px-5 py-1.5 rounded-full bg-[#fff8e1] border-2 border-[#ffe082] text-xl sm:text-2xl font-black text-[#8d6e00]">${tag}</div>` : ''}
+          <div onclick="speak(\`${q.replace(/`/g,'')}\`)" class="speakable p-4 max-w-5xl">
+            <div class="stage-question font-black text-[#352f2b] whitespace-pre-line">${q}</div>
+            <div class="en-text text-xl sm:text-2xl font-bold text-[#0277bd] mt-5">${item.en || ''}</div>
+          </div>
+          <div class="ans-box mt-8 px-8 py-4 rounded-2xl bg-[#e8f5e9] border-2 border-[#a5d6a7] text-xl sm:text-3xl font-black text-[#2e7d32] max-w-5xl">
+            答案：${a}
+          </div>`;
+      }
+    }
+
+    function speakCurrentSlide() {
+      const list = DATA[state.curMod] || [];
+      const item = list[state.curIdx];
+      if (!item) return;
+      if (state.curMod === 'vocab') speak(state.script === 'sc' ? item.sc : item.tc);
+      else speak(state.script === 'sc' ? item.q_sc : item.q_tc);
+    }
+
+    // =========================================================
+    // 4. PINYIN MODULE (EXACT ORIGINAL FILE VIA IFRAME SRCDOC)
+    // =========================================================
+    let pinyinLoaded = false;
+    const PINYIN_SRCDOC = "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>Pinyin Workbook</title>\n    <!-- Tailwind CSS -->\n    <script src=\"https://cdn.tailwindcss.com\"><\/script>\n    <!-- Google Fonts: Rounded clear Pinyin fonts + Crisp SC/TC Chinese fonts -->\n    <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n    <link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>\n    <link href=\"https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Quicksand:wght@600;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap\" rel=\"stylesheet\">\n    <style>\n        :root {\n            --bg-linen: #faf6ee;\n            --paper-white: #fffdf9;\n            --ink-dark: #3b3532;\n            --ink-soft: #6f6660;\n            /* Soft Macaron pastel stripes (#fce4ec / #e1f5fe / #fff8e1) */\n            --pink-bg: #fce4ec;\n            --pink-border: #f48fb1;\n            --pink-deep: #c2185b;\n            --blue-bg: #e1f5fe;\n            --blue-border: #81d4fa;\n            --blue-deep: #0277bd;\n            --yellow-bg: #fff8e1;\n            --yellow-border: #ffe082;\n            --yellow-deep: #b28704;\n        }\n\n        body {\n            background-color: var(--bg-linen);\n            background-image:\n                radial-gradient(rgba(217, 182, 91, 0.16) 1px, transparent 1px),\n                linear-gradient(to right, rgba(217, 143, 161, 0.04) 1px, transparent 1px);\n            background-size: 24px 24px, 48px 48px;\n            color: var(--ink-dark);\n            font-family: 'Nunito', 'Quicksand', 'Noto Sans SC', 'Noto Sans TC', system-ui, sans-serif;\n            -webkit-tap-highlight-color: transparent;\n            overflow-x: hidden;\n            touch-action: manipulation;\n        }\n\n        .font-pinyin {\n            font-family: 'Nunito', 'Quicksand', sans-serif;\n            letter-spacing: 0.01em;\n        }\n\n        .font-zh-sc {\n            font-family: 'Noto Sans SC', \"KaiTi\", \"STKaiti\", \"PingFang SC\", sans-serif;\n        }\n\n        .font-zh-tc {\n            font-family: 'Noto Sans TC', \"DFKai-SB\", \"BiauKai\", \"PingFang TC\", sans-serif;\n        }\n\n        /* Workbook page paper shadow & top decorative double lines */\n        .workbook-page {\n            background-color: var(--paper-white);\n            box-shadow:\n                0 1px 0 #ede4d3,\n                0 12px 32px -12px rgba(59, 53, 50, 0.12),\n                0 2px 6px rgba(59, 53, 50, 0.05);\n            border: 1px solid #ece3d2;\n            position: relative;\n        }\n\n        .workbook-top-lines {\n            height: 8px;\n            border-top: 2px solid #d98fa1;\n            border-bottom: 1.5px solid #e6b8c4;\n            opacity: 0.85;\n        }\n\n        /* Pastel stripe classes */\n        .stripe-pink {\n            background-color: var(--pink-bg);\n            border-bottom: 3px solid var(--pink-border);\n        }\n        .stripe-blue {\n            background-color: var(--blue-bg);\n            border-bottom: 3px solid var(--blue-border);\n        }\n        .stripe-yellow {\n            background-color: var(--yellow-bg);\n            border-bottom: 3px solid var(--yellow-border);\n        }\n\n        /* Corner ribbon tag */\n        .ribbon-tag {\n            background-color: #c96f87;\n            color: #fff;\n            border-radius: 9999px 0 0 9999px;\n            box-shadow: -2px 2px 0 rgba(0, 0, 0, 0.06);\n        }\n\n        /* Vertical dashed initial box (Page 128 style) */\n        .dashed-initial-box {\n            border: 2.5px dashed #d98fa1;\n            background-color: #fffafc;\n            border-radius: 18px;\n            position: relative;\n        }\n\n        /* Clickable syllable pill feedback */\n        .syllable-btn {\n            transition: transform 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;\n            min-height: 44px;\n            display: inline-flex;\n            align-items: center;\n            justify-content: center;\n        }\n        .syllable-btn:hover {\n            background-color: rgba(255, 255, 255, 0.65);\n            transform: translateY(-1px);\n            box-shadow: 0 2px 6px rgba(59, 53, 50, 0.08);\n        }\n        .syllable-btn:active,\n        .syllable-btn.is-speaking {\n            background-color: #ffffff !important;\n            transform: scale(1.08);\n            box-shadow: 0 0 0 3px rgba(217, 143, 161, 0.45);\n            color: #b85c73;\n        }\n\n        .part-box {\n            transition: transform 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;\n        }\n        .part-box:hover {\n            filter: brightness(0.97);\n            transform: translateY(-1px);\n        }\n        .part-box.is-speaking {\n            background-color: #fffdf9 !important;\n            box-shadow: 0 0 0 3px #d98fa1;\n            transform: scale(1.04);\n        }\n\n        /* Hide scrollbars cleanly for horizontal pill bar */\n        .no-scrollbar::-webkit-scrollbar { display: none; }\n        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }\n\n        /* Page switch gentle fade */\n        @keyframes pageFade {\n            from { opacity: 0; transform: translateY(6px); }\n            to { opacity: 1; transform: translateY(0); }\n        }\n        .animate-page {\n            animation: pageFade 0.28s ease-out;\n        }\n\n        /* Hide EN hints when toggled off */\n        body.hide-en .en-hint {\n            display: none !important;\n        }\n\n        /* =========================================================\n        /* Big Screen Mode (投影 / 网课共享大屏模式) */\n        /* ========================================================= */\n        body.big-screen .workbook-top-lines,\n        body.big-screen .ribbon-tag,\n        body.big-screen .corner-accent,\n        body.big-screen #initialsBar {\n            display: none !important;\n        }\n        body.big-screen main {\n            max-width: 1480px;\n            width: 94vw;\n            padding-top: 0.75rem;\n            padding-bottom: 1rem;\n        }\n        body.big-screen #heroInitialText {\n            font-size: 5.5rem;\n        }\n        body.big-screen .example-row-wrap {\n            gap: 1.2rem;\n        }\n        body.big-screen .part-box {\n            height: 5.1rem;\n            font-size: 2.45rem;\n        }\n        body.big-screen .part-box-syl {\n            font-size: 2.95rem !important;\n        }\n        body.big-screen .word-card-box {\n            padding: 0.65rem 1rem;\n            min-width: 340px;\n        }\n        body.big-screen .example-emoji {\n            font-size: 3.1rem;\n        }\n        body.big-screen .example-hanzi {\n            font-size: 2.45rem;\n        }\n        body.big-screen .example-pinyin {\n            font-size: 1.12rem;\n        }\n        body.big-screen .syllable-btn {\n            font-size: 2.15rem;\n            padding: 0.45rem 0.7rem;\n            min-height: 54px;\n        }\n        body.big-screen .big-space {\n            margin-bottom: 1rem;\n        }\n        body.big-screen #examplesContainer {\n            gap: 0.85rem;\n        }\n        body.big-screen #twoPartRows > div,\n        body.big-screen #threePartRows > div {\n            padding-top: 0.8rem;\n            padding-bottom: 0.8rem;\n        }\n        body.big-screen #chartInitialsGrid {\n            gap: 0.85rem;\n        }\n        body.big-screen #chartFinalsContainer .grid {\n            gap: 0.85rem;\n        }\n        body.big-screen footer {\n            padding-top: 1rem;\n            padding-bottom: 1rem;\n        }\n\n        /* 5-Column Tone-Aligned Grid for Two-Part & Three-Part Blending */\n        .tone-grid-5 {\n            display: grid;\n            grid-template-columns: repeat(5, minmax(0, 1fr));\n            gap: 0.35rem;\n            align-items: center;\n        }\n        @media (max-width: 520px) {\n            .tone-grid-5 {\n                grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));\n            }\n        }\n        .tone-slot-empty {\n            min-height: 44px;\n            border-radius: 0.75rem;\n            background: rgba(255, 255, 255, 0.25);\n        }\n\n        /* Right-side unified card for example word */\n        .word-card-box {\n            background: rgba(255, 255, 255, 0.78);\n            border: 1.5px solid #efe4d2;\n            border-radius: 1rem;\n            padding: 0.45rem 0.65rem;\n            box-shadow: 0 2px 8px -4px rgba(59, 53, 50, 0.1);\n        }\n\n        /* Active section tab styling */\n        .section-tab-btn {\n            transition: all 0.18s ease;\n        }\n        .section-tab-btn.is-active {\n            background-color: #ffffff;\n            color: #b85c73;\n            border-color: #f48fb1;\n            box-shadow: 0 2px 8px rgba(184, 92, 115, 0.15);\n        }\n\n        /* Focus Modal Zoom Animation */\n        @keyframes modalPop {\n            from { opacity: 0; transform: scale(0.92); }\n            to { opacity: 1; transform: scale(1); }\n        }\n        .animate-modal {\n            animation: modalPop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.1);\n        }\n\n        /* =========================================================\n        /* Fluid Auto-Adaptive Sizing (Phone / iPad / Desktop)      */\n        /* ========================================================= */\n        #heroInitialText {\n            font-size: clamp(3.5rem, 8vw, 5.2rem);\n        }\n        .part-box {\n            height: clamp(3.5rem, 8vw, 4.75rem);\n            font-size: clamp(1.45rem, 3.2vw, 2.1rem);\n        }\n        .part-box-syl {\n            font-size: clamp(1.75rem, 4vw, 2.5rem) !important;\n        }\n        .syllable-btn {\n            font-size: clamp(1.35rem, 3vw, 2rem);\n        }\n        .example-hanzi {\n            font-size: clamp(1.5rem, 3vw, 1.95rem);\n        }\n        /* Ensure comfortable touch targets on iPad & mobile */\n        .init-pill,\n        .section-tab-btn,\n        #btnSC, #btnTC, #btnTTS, #btnEN, #btnBigScreen, .speed-btn {\n            min-height: 36px;\n        }\n        @media (min-width: 768px) and (max-width: 1180px) {\n            /* iPad portrait & landscape tuning */\n            main {\n                max-width: 96vw;\n                padding-left: 1.25rem;\n                padding-right: 1.25rem;\n            }\n            .example-row-wrap {\n                gap: 0.9rem;\n            }\n        }\n    </style>\n</head>\n<body class=\"min-h-screen flex flex-col\">\n\n    <!-- Top Compact Control Bar -->\n    <header class=\"sticky top-0 z-40 bg-[#fffdf9]/95 backdrop-blur-md border-b border-[#e8dfd0] shadow-sm\">\n        <div class=\"max-w-5xl mx-auto px-3 sm:px-6 py-2.5\">\n            <div class=\"flex flex-wrap items-center justify-between gap-2.5\">\n                <!-- Title -->\n                <div class=\"flex items-center gap-2.5\">\n                    <div class=\"w-9 h-9 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-sm\" style=\"background: linear-gradient(135deg, #d98fa1, #c96f87);\">\n                        拼\n                    </div>\n                </div>\n                <!-- Right Controls: S/T, Audio, EN, Speed, Big Screen -->\n                <div class=\"flex flex-wrap items-center gap-1.5 sm:gap-2\">\n                    <!-- Simplified / Traditional Toggle -->\n                    <div class=\"flex items-center bg-[#f3ece0] p-0.5 rounded-xl border border-[#e3d8c6] text-xs font-bold\" role=\"group\" aria-label=\"Character Script\">\n                        <button id=\"btnSC\" onclick=\"setScript('sc')\" class=\"px-2.5 py-1 rounded-lg transition bg-white text-[#3b3532] shadow-sm\" title=\"Simplified Chinese\">SC</button>\n                        <button id=\"btnTC\" onclick=\"setScript('tc')\" class=\"px-2.5 py-1 rounded-lg transition text-[#6f6660] hover:text-[#3b3532]\" title=\"Traditional Chinese\">TC</button>\n                    </div>\n\n                    <!-- Master TTS Read-Aloud Switch -->\n                    <button id=\"btnTTS\" onclick=\"toggleTTS()\" class=\"px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-[#fce4ec] border-[#f48fb1] text-[#b85c73]\" title=\"Master Speech Switch\">\n                        🔊 Audio: ON\n                    </button>\n\n                    <!-- EN Hints Toggle -->\n                    <button id=\"btnEN\" onclick=\"toggleEN()\" class=\"px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-[#e1f5fe] border-[#81d4fa] text-[#0277bd]\" title=\"Show/Hide English Meanings\">\n                        Hints: ON\n                    </button>\n\n                    <!-- Speech Speed Selector -->\n                    <div class=\"flex items-center bg-[#f3ece0] p-0.5 rounded-xl border border-[#e3d8c6] text-xs font-bold\" role=\"group\" aria-label=\"Speech Speed\">\n                        <button onclick=\"setSpeed(0.6)\" data-speed=\"0.6\" class=\"speed-btn px-2 py-1 rounded-lg transition text-[#6f6660] hover:text-[#3b3532]\">0.6x<span class=\"hidden md:inline font-normal opacity-80\"> Very Slow</span></button>\n                        <button onclick=\"setSpeed(0.8)\" data-speed=\"0.8\" class=\"speed-btn px-2 py-1 rounded-lg transition bg-white text-[#b85c73] shadow-sm\">0.8x<span class=\"hidden md:inline font-normal opacity-80\"> Slow</span></button>\n                        <button onclick=\"setSpeed(1.0)\" data-speed=\"1.0\" class=\"speed-btn px-2 py-1 rounded-lg transition text-[#6f6660] hover:text-[#3b3532]\">1.0x<span class=\"hidden md:inline font-normal opacity-80\"> Normal</span></button>\n                    </div>\n\n                    <!-- Big Screen Mode Toggle -->\n                    <button id=\"btnBigScreen\" onclick=\"toggleBigScreen()\" class=\"px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-white border-[#dfd3be] text-[#5a5049] hover:bg-[#fff8e1]\" title=\"Big Screen Presentation Mode\">\n                        🖥️ Big Screen\n                    </button>\n                </div>\n            </div>\n\n            <!-- 23 Initials Horizontal Scrollable Pill Bar -->\n            <div class=\"mt-2.5 pt-2 border-t border-[#efe7d8] flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5\" id=\"initialsBar\" aria-label=\"23 Initials\">\n                <!-- JS populated -->\n            </div>\n        </div>\n    </header>\n\n    <!-- Non-blocking Toast (Speech status / hints) -->\n    <div id=\"toast\" class=\"fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-2\">\n        <div id=\"toastMsg\" class=\"bg-[#3b3532]/92 text-[#fffdf9] px-4 py-2 rounded-full text-xs font-bold shadow-lg\"></div>\n    </div>\n\n    <!-- Main Open Workbook Container -->\n    <main class=\"flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-5 sm:py-7\">\n        <article id=\"workbookPage\" class=\"workbook-page rounded-3xl overflow-hidden animate-page\">\n            <!-- Top classic textbook double pink rules -->\n            <div class=\"workbook-top-lines mx-4 sm:mx-8 mt-4 rounded-full\"></div>\n\n            <!-- Page Corner Ribbon -->\n            <div class=\"flex justify-end mt-2\">\n                <div class=\"ribbon-tag px-4 py-1 text-xs font-bold tracking-wide flex items-center gap-2\">\n                    <span>Pinyin Blending Workbook</span>\n                    <span class=\"text-[11px] opacity-90\" id=\"pageIndicator\">Page 1 / 23</span>\n                </div>\n            </div>\n\n            <!-- Centered Giant Pastel Initial Header -->\n            <div class=\"px-4 sm:px-10 pt-2 pb-4 sm:pb-5\">\n                <div class=\"flex flex-col md:flex-row items-center justify-between gap-4\">\n                    <!-- Left: Initial Hero + English Sound Cue -->\n                    <div class=\"flex items-center gap-4\">\n                        <div class=\"relative inline-flex flex-col items-center shrink-0\">\n                            <!-- Cute SVG triangular corner accents like a classic workbook -->\n                            <svg class=\"corner-accent w-5 h-5 text-[#e09f2d] absolute -top-2.5 -left-4 -rotate-12\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\">\n                                <path d=\"M4 20 L10 4 L18 14 Z\"/>\n                            </svg>\n                            <svg class=\"corner-accent w-5 h-5 text-[#e09f2d] absolute -top-2.5 -right-4 rotate-12 scale-x-[-1]\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\">\n                                <path d=\"M4 20 L10 4 L18 14 Z\"/>\n                            </svg>\n\n                            <button id=\"heroInitialBtn\" onclick=\"speakHeroInitial()\" title=\"Tap to hear initial\"\n                                class=\"min-w-[96px] sm:min-w-[116px] px-5 py-2 sm:py-2.5 rounded-3xl border-b-4 transition active:scale-95 hover:brightness-[0.98] flex flex-col items-center justify-center shadow-sm\"\n                                style=\"background-color: var(--pink-bg); border-color: var(--pink-border);\">\n                                <span id=\"heroInitialText\" class=\"font-pinyin text-5xl sm:text-6xl font-black text-[#3b3532] leading-none\">b</span>\n                            </button>\n                        </div>\n\n                        <!-- English Sound Cue (toggles with EN) -->\n                        <div id=\"heroEnCue\" class=\"en-hint inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#f7f1e5] border border-[#e5d9c3] text-xs sm:text-sm font-bold text-[#5a5049] max-w-[260px] text-left\">\n                            <span class=\"text-[#b85c73] shrink-0\">🔊</span>\n                            <span id=\"heroEnCueText\">like 'p' in 'spin' (unaspirated)</span>\n                        </div>\n                    </div>\n\n                    <!-- Right: View Switcher Tabs: Separate Examples / Two-Part / Three-Part -->\n                    <div class=\"flex justify-center\">\n                        <div class=\"inline-flex flex-wrap items-center justify-center gap-1.5 bg-[#f3ece0] p-1.5 rounded-2xl border border-[#e5d9c3]\" role=\"tablist\" aria-label=\"Section View\">\n                            <button onclick=\"setSectionView('examples')\" data-view=\"examples\" class=\"section-tab-btn is-active px-3.5 sm:px-4 py-2 rounded-xl border border-transparent text-xs sm:text-sm font-extrabold text-[#6f6660] hover:text-[#3b3532]\">\n                                1. Examples\n                            </button>\n                            <button onclick=\"setSectionView('two')\" data-view=\"two\" class=\"section-tab-btn px-3.5 sm:px-4 py-2 rounded-xl border border-transparent text-xs sm:text-sm font-extrabold text-[#6f6660] hover:text-[#3b3532]\">\n                                2. Two-Part\n                            </button>\n                            <button onclick=\"setSectionView('three')\" data-view=\"three\" class=\"section-tab-btn px-3.5 sm:px-4 py-2 rounded-xl border border-transparent text-xs sm:text-sm font-extrabold text-[#6f6660] hover:text-[#3b3532]\">\n                                3. Three-Part\n                            </button>\n                            <button onclick=\"setSectionView('charts')\" data-view=\"charts\" class=\"section-tab-btn px-3.5 sm:px-4 py-2 rounded-xl border border-transparent text-xs sm:text-sm font-extrabold text-[#6f6660] hover:text-[#3b3532]\">\n                                4. Charts\n                            </button>\n                        </div>\n                    </div>\n                </div>\n            </div>\n\n            <!-- Section 1: Blending Examples (Page 3 style) -->\n            <section id=\"sectionExamples\" class=\"px-4 sm:px-10 pb-8\">\n                <div class=\"flex items-center justify-between mb-3.5\">\n                    <div class=\"flex items-center gap-2\">\n                        <span class=\"w-6 h-6 rounded-full bg-[#efe2b8] border border-[#d9b65b] text-[#7a5d14] flex items-center justify-center text-xs font-black\">1</span>\n                        <h2 class=\"text-base sm:text-lg font-extrabold text-[#3b3532]\">\n                            Blending Examples\n                        </h2>\n                    </div>\n                    <span class=\"en-hint text-[11px] font-semibold text-[#6f6660]\">Tap any box to listen</span>\n                </div>\n\n                <div id=\"examplesContainer\" class=\"space-y-3\">\n                    <!-- JS populated pastel blending rows -->\n                </div>\n            </section>\n\n            <!-- Section 2A: Two-Part Blending (Standalone View) -->\n            <section id=\"sectionTwo\" class=\"hidden px-4 sm:px-10 pt-2 pb-10\">\n                <div class=\"flex items-center gap-2 mb-4\">\n                    <span class=\"w-6 h-6 rounded-full bg-[#f2d5da] border border-[#d98fa1] text-[#8d3c52] flex items-center justify-center text-xs font-black\">2</span>\n                    <h2 class=\"text-base sm:text-lg font-extrabold text-[#3b3532]\">\n                        Two-Part Blending\n                    </h2>\n                </div>\n\n                <div class=\"flex items-stretch gap-3 sm:gap-5\">\n                    <!-- Left vertical dashed initial box -->\n                    <div class=\"hidden sm:flex flex-col items-center justify-center dashed-initial-box w-24 md:w-28 shrink-0\">\n                        <span id=\"twoPartInitBox\" class=\"font-pinyin text-6xl font-black text-[#3b3532]\">b</span>\n                        <!-- Pink right-pointing arrow -->\n                        <svg class=\"w-5 h-5 text-[#d98fa1] absolute -right-3.5 top-1/2 -translate-y-1/2 bg-[#fffdf9] rounded-full\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\">\n                            <path d=\"M5 10h9V6l6 6-6 6v-4H5v-4z\"/>\n                        </svg>\n                    </div>\n\n                    <!-- Right stacked pastel stripes -->\n                    <div id=\"twoPartRows\" class=\"flex-1 space-y-2.5\">\n                        <!-- JS populated -->\n                    </div>\n                </div>\n            </section>\n\n            <!-- Section 2B: Three-Part Blending (Standalone View) -->\n            <section id=\"sectionThree\" class=\"hidden px-4 sm:px-10 pt-2 pb-10\">\n                <div class=\"flex items-center gap-2 mb-4\">\n                    <span class=\"w-6 h-6 rounded-full bg-[#cde3ea] border border-[#6fb3c9] text-[#286375] flex items-center justify-center text-xs font-black\">3</span>\n                    <h2 class=\"text-base sm:text-lg font-extrabold text-[#3b3532]\">\n                        Three-Part Blending\n                    </h2>\n                </div>\n\n                <div id=\"threePartWrapper\" class=\"flex items-stretch gap-3 sm:gap-5\">\n                    <!-- Left vertical dashed initial box -->\n                    <div id=\"threePartLeftBox\" class=\"hidden sm:flex flex-col items-center justify-center dashed-initial-box w-24 md:w-28 shrink-0\">\n                        <span id=\"threePartInitBox\" class=\"font-pinyin text-6xl font-black text-[#3b3532]\">b</span>\n                        <svg class=\"w-5 h-5 text-[#d98fa1] absolute -right-3.5 top-1/2 -translate-y-1/2 bg-[#fffdf9] rounded-full\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\">\n                            <path d=\"M5 10h9V6l6 6-6 6v-4H5v-4z\"/>\n                        </svg>\n                    </div>\n\n                    <div id=\"threePartRows\" class=\"flex-1 space-y-2.5\">\n                        <!-- JS populated -->\n                    </div>\n                </div>\n            </section>\n\n            <!-- Section 4: Master Initials & Finals Charts -->\n            <section id=\"sectionCharts\" class=\"hidden px-4 sm:px-10 pt-2 pb-10 space-y-8\">\n                <!-- Initials Master Chart (23) -->\n                <div>\n                    <div class=\"flex items-center justify-between gap-2 mb-3.5\">\n                        <div class=\"flex items-center gap-2\">\n                            <span class=\"w-6 h-6 rounded-full bg-[#fce4ec] border border-[#f48fb1] text-[#8d3c52] flex items-center justify-center text-xs font-black\">I</span>\n                            <h2 class=\"text-base sm:text-lg font-extrabold text-[#3b3532]\">\n                                All Initials (23)\n                            </h2>\n                        </div>\n                        <span class=\"en-hint text-[11px] font-semibold text-[#6f6660]\">Tap to speak · Open page</span>\n                    </div>\n                    <div id=\"chartInitialsGrid\" class=\"grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2.5\">\n                        <!-- JS populated -->\n                    </div>\n                </div>\n\n                <!-- Finals Master Chart (24) -->\n                <div>\n                    <div class=\"flex items-center gap-2 mb-3.5\">\n                        <span class=\"w-6 h-6 rounded-full bg-[#e1f5fe] border border-[#81d4fa] text-[#0277bd] flex items-center justify-center text-xs font-black\">F</span>\n                        <h2 class=\"text-base sm:text-lg font-extrabold text-[#3b3532]\">\n                            All Finals (24)\n                        </h2>\n                    </div>\n                    <div id=\"chartFinalsContainer\" class=\"space-y-4\">\n                        <!-- JS populated -->\n                    </div>\n                </div>\n            </section>\n\n            <!-- Bottom Page Turn Navigation (Prev / Page No / Next) -->\n            <footer class=\"px-4 sm:px-10 py-4 bg-[#f9f3e8] border-t border-[#ece2d0] flex items-center justify-between gap-3\">\n                <button id=\"prevBtn\" onclick=\"stepInitial(-1)\" class=\"px-4 py-2 rounded-2xl bg-white border border-[#dfd3be] hover:bg-[#f2d5da]/40 text-sm font-extrabold text-[#3b3532] shadow-sm transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed\">\n                    ← Prev\n                </button>\n\n                <div class=\"flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#6f6660]\">\n                    <span id=\"footerPageNum\" class=\"w-8 h-8 rounded-full bg-[#efe2b8] border border-[#d9b65b] text-[#3b3532] flex items-center justify-center\">1</span>\n                    <span class=\"hidden sm:inline\">Initial <span id=\"footerInitLabel\" class=\"font-pinyin text-[#b85c73] text-base\">b</span></span>\n                </div>\n\n                <button id=\"nextBtn\" onclick=\"stepInitial(1)\" class=\"px-4 py-2 rounded-2xl bg-white border border-[#dfd3be] hover:bg-[#cde3ea]/50 text-sm font-extrabold text-[#3b3532] shadow-sm transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed\">\n                    Next →\n                </button>\n            </footer>\n        </article>\n    </main>\n\n    <!-- Focus Modal (Zoomed Flashcard Popup) -->\n    <div id=\"focusModal\" class=\"hidden fixed inset-0 z-50 bg-[#3b3532]/60 backdrop-blur-sm flex items-center justify-center p-4\" onclick=\"closeFocusModal(event)\">\n        <div id=\"focusModalCard\" class=\"animate-modal w-full max-w-xl bg-[#fffdf9] rounded-3xl shadow-2xl border-4 border-[#f48fb1] p-6 sm:p-8 text-center relative\" onclick=\"event.stopPropagation()\">\n            <!-- Close X button -->\n            <button onclick=\"closeFocusModal()\" class=\"absolute top-4 right-4 w-10 h-10 rounded-full bg-[#f3ece0] hover:bg-[#fce4ec] text-[#5a5049] font-black text-lg transition flex items-center justify-center\" aria-label=\"Close\">\n                ✕\n            </button>\n\n            <!-- Big Emoji Picture -->\n            <div id=\"modalEmoji\" class=\"text-7xl sm:text-8xl mb-3 select-none\">⭐</div>\n\n            <!-- Blending Breakdown -->\n            <div class=\"flex items-center justify-center gap-2 sm:gap-3 mb-4 flex-wrap\">\n                <span id=\"modalInit\" class=\"font-pinyin px-4 py-1.5 rounded-2xl bg-[#fce4ec] border-b-4 border-[#f48fb1] text-3xl sm:text-4xl font-black text-[#3b3532]\">b</span>\n                <span class=\"text-2xl font-black text-[#9e948d]\">—</span>\n                <span id=\"modalMedialWrap\" class=\"hidden inline-flex items-center gap-2 sm:gap-3\">\n                    <span id=\"modalMedial\" class=\"font-pinyin px-4 py-1.5 rounded-2xl bg-[#f3e5f5] border-b-4 border-[#ce93d8] text-3xl sm:text-4xl font-black text-[#3b3532]\">i</span>\n                    <span class=\"text-2xl font-black text-[#9e948d]\">—</span>\n                </span>\n                <span id=\"modalFinal\" class=\"font-pinyin px-4 py-1.5 rounded-2xl bg-[#e1f5fe] border-b-4 border-[#81d4fa] text-3xl sm:text-4xl font-black text-[#3b3532]\">ǐ</span>\n                <span class=\"text-2xl font-black text-[#9e948d]\">→</span>\n                <span id=\"modalSyl\" class=\"font-pinyin px-5 py-1.5 rounded-2xl bg-[#fff8e1] border-b-4 border-[#ffe082] text-4xl sm:text-5xl font-black text-[#c2185b]\">bǐ</span>\n            </div>\n\n            <!-- Large Pinyin + Giant Hanzi + English -->\n            <div id=\"modalWordPy\" class=\"font-pinyin text-xl sm:text-2xl font-bold text-[#6f6660] mb-1\">qiān bǐ</div>\n            <div id=\"modalWordZh\" class=\"text-6xl sm:text-7xl font-bold text-[#3b3532] tracking-wider mb-2\">铅笔</div>\n            <div id=\"modalWordEn\" class=\"en-hint inline-block px-4 py-1 rounded-full bg-[#f7f1e5] text-base sm:text-lg font-bold text-[#5a5049] mb-6\">pencil</div>\n\n            <!-- Action Buttons -->\n            <div class=\"flex items-center justify-center gap-3\">\n                <button onclick=\"speakFocusModal()\" class=\"px-7 py-3 rounded-2xl bg-[#fce4ec] hover:bg-[#f8bbd0] border-b-4 border-[#f48fb1] text-[#3b3532] font-extrabold text-base sm:text-lg transition active:scale-95 flex items-center gap-2\">\n                    🔊 Speak\n                </button>\n                <button onclick=\"closeFocusModal()\" class=\"px-7 py-3 rounded-2xl bg-[#f3ece0] hover:bg-[#e7decb] border-b-4 border-[#d6c9b2] text-[#3b3532] font-extrabold text-base sm:text-lg transition active:scale-95\">\n                    Close\n                </button>\n            </div>\n        </div>\n    </div>\n\n    <script>\n        // =========================================================================\n        // 1. COMPLETE MANDARIN PINYIN WORKBOOK DATA (ALL 23 INITIALS + EMOJI)\n        // =========================================================================\n        const INITIALS_ORDER = [\n            'b','p','m','f','d','t','n','l','g','k','h','j','q','x','zh','ch','sh','r','z','c','s','y','w'\n        ];\n\n        const PINYIN_DATA = {\n            b: {\n                speak: '波',\n                enCue: \"like 'p' in 'spin' (unaspirated, no puff of air)\",\n                examples: [\n                    { f: 'ā', syl: 'bā', py: 'bā jiǎo', sc: '八角', tc: '八角', en: 'star anise', emoji: '⭐' },\n                    { f: 'á', syl: 'bá', py: 'bá hé', sc: '拔河', tc: '拔河', en: 'tug-of-war', emoji: '🪢' },\n                    { f: 'ǎ', syl: 'bǎ', py: 'bǎ shou', sc: '把手', tc: '把手', en: 'handle', emoji: '🚪' },\n                    { f: 'à', syl: 'bà', py: 'bà ba', sc: '爸爸', tc: '爸爸', en: 'dad', emoji: '👨' },\n                    { f: 'ō', syl: 'bō', py: 'bō yīn', sc: '播音', tc: '播音', en: 'broadcast', emoji: '🎙️' },\n                    { f: 'í', syl: 'bí', py: 'bí zi', sc: '鼻子', tc: '鼻子', en: 'nose', emoji: '👃' },\n                    { f: 'ǐ', syl: 'bǐ', py: 'qiān bǐ', sc: '铅笔', tc: '鉛筆', en: 'pencil', emoji: '✏️' }\n                ],\n                two: [\n                    ['a', 'bā bá bǎ bà ba'],\n                    ['ai', 'bāi bái bǎi bài bai'],\n                    ['an', 'bān bǎn bàn'],\n                    ['ang', 'bāng bǎng bàng'],\n                    ['ao', 'bāo báo bǎo bào'],\n                    ['ei', 'bēi běi bèi bei'],\n                    ['en', 'bēn běn bèn'],\n                    ['eng', 'bēng béng běng bèng'],\n                    ['i', 'bī bí bǐ bì'],\n                    ['ie', 'biē bié biě biè'],\n                    ['in', 'bīn bìn'],\n                    ['ing', 'bīng bǐng bìng'],\n                    ['o', 'bō bó bǒ bò bo'],\n                    ['u', 'bū bú bǔ bù']\n                ],\n                three: [\n                    ['i', 'an', 'biān biǎn biàn'],\n                    ['i', 'ao', 'biāo biǎo biào']\n                ]\n            },\n            p: {\n                speak: '坡',\n                enCue: \"like 'p' in 'pie' (strong puff of air)\",\n                examples: [\n                    { f: 'á', syl: 'pá', py: 'pá shān', sc: '爬山', tc: '爬山', en: 'climb mountain', emoji: '🧗' },\n                    { f: 'ā', syl: 'pā', py: 'pā xia', sc: '趴下', tc: '趴下', en: 'lie face down', emoji: '🛌' },\n                    { f: 'ō', syl: 'pō', py: 'shān pō', sc: '山坡', tc: '山坡', en: 'hillside', emoji: '⛰️' },\n                    { f: 'í', syl: 'pí', py: 'pí qiú', sc: '皮球', tc: '皮球', en: 'ball', emoji: '⚽' },\n                    { f: 'ǎo', syl: 'pǎo', py: 'pǎo bù', sc: '跑步', tc: '跑步', en: 'running', emoji: '🏃' },\n                    { f: 'íng', syl: 'píng', py: 'píng guǒ', sc: '苹果', tc: '蘋果', en: 'apple', emoji: '🍎' }\n                ],\n                two: [\n                    ['a', 'pā pá pǎ pà'],\n                    ['ai', 'pāi pái pǎi pài'],\n                    ['an', 'pān pán pǎn pàn'],\n                    ['ang', 'pāng páng pǎng pàng'],\n                    ['ao', 'pāo páo pǎo pào'],\n                    ['ei', 'pēi péi pěi pèi'],\n                    ['en', 'pēn pén pèn'],\n                    ['eng', 'pēng péng pěng pèng'],\n                    ['i', 'pī pí pǐ pì'],\n                    ['ie', 'piē piě'],\n                    ['in', 'pīn pín pǐn pìn'],\n                    ['ing', 'pīng píng'],\n                    ['o', 'pō pó pǒ pò'],\n                    ['ou', 'pōu póu pǒu'],\n                    ['u', 'pū pú pǔ pù']\n                ],\n                three: [\n                    ['i', 'an', 'piān pián piǎn piàn'],\n                    ['i', 'ao', 'piāo piáo piǎo piào']\n                ]\n            },\n            m: {\n                speak: '摸',\n                enCue: \"like 'm' in 'mom'\",\n                examples: [\n                    { f: 'ā', syl: 'mā', py: 'mā ma', sc: '妈妈', tc: '媽媽', en: 'mom', emoji: '👩' },\n                    { f: 'ǎ', syl: 'mǎ', py: 'mù mǎ', sc: '木马', tc: '木馬', en: 'wooden horse', emoji: '🎠' },\n                    { f: 'ǐ', syl: 'mǐ', py: 'mǐ fàn', sc: '米饭', tc: '米飯', en: 'rice', emoji: '🍚' },\n                    { f: 'ù', syl: 'mù', py: 'shù mù', sc: '树木', tc: '樹木', en: 'trees', emoji: '🌳' },\n                    { f: 'āo', syl: 'māo', py: 'xiǎo māo', sc: '小猫', tc: '小貓', en: 'kitten', emoji: '🐱' },\n                    { f: 'én', syl: 'mén', py: 'dà mén', sc: '大门', tc: '大門', en: 'big door', emoji: '🚪' }\n                ],\n                two: [\n                    ['a', 'mā má mǎ mà ma'],\n                    ['ai', 'māi mái mǎi mài'],\n                    ['an', 'mān mán mǎn màn'],\n                    ['ang', 'māng máng mǎng'],\n                    ['ao', 'māo máo mǎo mào'],\n                    ['ei', 'méi měi mèi'],\n                    ['en', 'mēn mén mèn men'],\n                    ['eng', 'mēng méng měng mèng'],\n                    ['i', 'mī mí mǐ mì'],\n                    ['ie', 'miē miè'],\n                    ['in', 'mín mǐn'],\n                    ['ing', 'míng mǐng mìng'],\n                    ['o', 'mō mó mǒ mò'],\n                    ['ou', 'mōu móu mǒu'],\n                    ['u', 'mú mǔ mù']\n                ],\n                three: [\n                    ['i', 'an', 'mián miǎn miàn'],\n                    ['i', 'ao', 'miāo miáo miǎo miào']\n                ]\n            },\n            f: {\n                speak: '佛',\n                enCue: \"like 'f' in 'fun'\",\n                examples: [\n                    { f: 'ā', syl: 'fā', py: 'fā yá', sc: '发芽', tc: '發芽', en: 'sprout', emoji: '🌱' },\n                    { f: 'ēi', syl: 'fēi', py: 'fēi jī', sc: '飞机', tc: '飛機', en: 'airplane', emoji: '✈️' },\n                    { f: 'ēng', syl: 'fēng', py: 'fēng zheng', sc: '风筝', tc: '風箏', en: 'kite', emoji: '🪁' },\n                    { f: 'àn', syl: 'fàn', py: 'zuò fàn', sc: '做饭', tc: '做飯', en: 'cook meal', emoji: '🍳' },\n                    { f: 'ú', syl: 'fú', py: 'xìng fú', sc: '幸福', tc: '幸福', en: 'happiness', emoji: '😊' }\n                ],\n                two: [\n                    ['a', 'fā fá fǎ fà'],\n                    ['an', 'fān fán fǎn fàn'],\n                    ['ang', 'fāng fáng fǎng fàng'],\n                    ['ei', 'fēi féi fěi fèi'],\n                    ['en', 'fēn fén fěn fèn'],\n                    ['eng', 'fēng féng fěng fèng'],\n                    ['o', 'fó'],\n                    ['ou', 'fǒu'],\n                    ['u', 'fū fú fǔ fù']\n                ],\n                three: []\n            },\n            d: {\n                speak: '得',\n                enCue: \"like 't' in 'stop' (unaspirated)\",\n                examples: [\n                    { f: 'à', syl: 'dà', py: 'dà xiàng', sc: '大象', tc: '大象', en: 'elephant', emoji: '🐘' },\n                    { f: 'ì', syl: 'dì', py: 'dì qiú', sc: '地球', tc: '地球', en: 'Earth', emoji: '🌍' },\n                    { f: 'ú', syl: 'dú', py: 'dú shū', sc: '读书', tc: '讀書', en: 'read books', emoji: '📖' },\n                    { f: 'ōu', syl: 'dōu', py: 'dōu shì', sc: '都是', tc: '都是', en: 'all are', emoji: '💯' },\n                    { f: 'ēng', syl: 'dēng', py: 'tái dēng', sc: '台灯', tc: '檯燈', en: 'desk lamp', emoji: '💡' },\n                    { f: 'uǒ', syl: 'duǒ', py: 'huā duǒ', sc: '花朵', tc: '花朵', en: 'flower', emoji: '🌸' }\n                ],\n                two: [\n                    ['a', 'dā dá dǎ dà'],\n                    ['ai', 'dāi dǎi dài'],\n                    ['an', 'dān dǎn dàn'],\n                    ['ang', 'dāng dǎng dàng'],\n                    ['ao', 'dāo dáo dǎo dào'],\n                    ['e', 'dē dé de'],\n                    ['ei', 'děi'],\n                    ['eng', 'dēng děng dèng'],\n                    ['i', 'dī dí dǐ dì'],\n                    ['ie', 'diē dié'],\n                    ['ing', 'dīng dǐng dìng'],\n                    ['ong', 'dōng dǒng dòng'],\n                    ['ou', 'dōu dǒu dòu'],\n                    ['u', 'dū dú dǔ dù']\n                ],\n                three: [\n                    ['i', 'an', 'diān diǎn diàn'],\n                    ['i', 'ao', 'diāo diǎo diào'],\n                    ['u', 'an', 'duān duǎn duàn'],\n                    ['u', 'o', 'duō duó duǒ duò']\n                ]\n            },\n            t: {\n                speak: '特',\n                enCue: \"like 't' in 'top' (strong puff of air)\",\n                examples: [\n                    { f: 'ā', syl: 'tā', py: 'tā men', sc: '他们', tc: '他們', en: 'they', emoji: '🧑‍🤝‍🧑' },\n                    { f: 'ǎ', syl: 'tǎ', py: 'bǎo tǎ', sc: '宝塔', tc: '寶塔', en: 'pagoda', emoji: '🗼' },\n                    { f: 'ù', syl: 'tù', py: 'tù zi', sc: '兔子', tc: '兔子', en: 'rabbit', emoji: '🐰' },\n                    { f: 'óu', syl: 'tóu', py: 'tóu fa', sc: '头发', tc: '頭髮', en: 'hair', emoji: '💇' },\n                    { f: 'ī', syl: 'tī', py: 'tī qiú', sc: '踢球', tc: '踢球', en: 'kick ball', emoji: '⚽' },\n                    { f: 'iān', syl: 'tiān', py: 'lán tiān', sc: '蓝天', tc: '藍天', en: 'blue sky', emoji: '🌤️' }\n                ],\n                two: [\n                    ['a', 'tā tǎ tà'],\n                    ['ai', 'tāi tái tǎi tài'],\n                    ['an', 'tān tán tǎn tàn'],\n                    ['ang', 'tāng táng tǎng tàng'],\n                    ['ao', 'tāo táo tǎo tào'],\n                    ['e', 'tè'],\n                    ['eng', 'tēng téng'],\n                    ['i', 'tī tí tǐ tì'],\n                    ['ie', 'tiē tiě tiè'],\n                    ['ing', 'tīng tíng tǐng'],\n                    ['ong', 'tōng tóng tǒng tòng'],\n                    ['ou', 'tōu tóu tǒu tòu'],\n                    ['u', 'tū tú tǔ tù']\n                ],\n                three: [\n                    ['i', 'an', 'tiān tián tiǎn tiàn'],\n                    ['i', 'ao', 'tiāo tiáo tiǎo tiào'],\n                    ['u', 'an', 'tuān tuán'],\n                    ['u', 'o', 'tuō tuó tuǒ tuò']\n                ]\n            },\n            n: {\n                speak: '讷',\n                enCue: \"like 'n' in 'no'\",\n                examples: [\n                    { f: 'ǐ', syl: 'nǐ', py: 'nǐ hǎo', sc: '你好', tc: '你好', en: 'hello', emoji: '👋' },\n                    { f: 'ǚ', syl: 'nǚ', py: 'nǚ hái', sc: '女孩', tc: '女孩', en: 'girl', emoji: '👧' },\n                    { f: 'iú', syl: 'niú', py: 'xiǎo niú', sc: '小牛', tc: '小牛', en: 'calf', emoji: '🐮' },\n                    { f: 'án', syl: 'nán', py: 'nán fāng', sc: '南方', tc: '南方', en: 'south', emoji: '🧭' },\n                    { f: 'ǎo', syl: 'nǎo', py: 'dà nǎo', sc: '大脑', tc: '大腦', en: 'brain', emoji: '🧠' },\n                    { f: 'iǎo', syl: 'niǎo', py: 'xiǎo niǎo', sc: '小鸟', tc: '小鳥', en: 'little bird', emoji: '🐦' }\n                ],\n                two: [\n                    ['a', 'nā ná nǎ nà'],\n                    ['ai', 'nǎi nài'],\n                    ['an', 'nān nán nǎn nàn'],\n                    ['ang', 'nāng náng nǎng'],\n                    ['ao', 'náo nǎo nào'],\n                    ['e', 'ne'],\n                    ['ei', 'něi nèi'],\n                    ['en', 'nèn'],\n                    ['eng', 'néng'],\n                    ['i', 'nī ní nǐ nì'],\n                    ['ie', 'niē niè'],\n                    ['in', 'nín'],\n                    ['ing', 'níng nǐng nìng'],\n                    ['ong', 'nóng nòng'],\n                    ['u', 'nú nǔ nù'],\n                    ['ü', 'nǚ']\n                ],\n                three: [\n                    ['i', 'an', 'niān nián niǎn niàn'],\n                    ['i', 'ao', 'niǎo niào'],\n                    ['u', 'an', 'nuǎn'],\n                    ['u', 'o', 'nuó nuò']\n                ]\n            },\n            l: {\n                speak: '勒',\n                enCue: \"like 'l' in 'light'\",\n                examples: [\n                    { f: 'è', syl: 'lè', py: 'kuài lè', sc: '快乐', tc: '快樂', en: 'happy', emoji: '😄' },\n                    { f: 'í', syl: 'lí', py: 'lí zi', sc: '梨子', tc: '梨子', en: 'pear', emoji: '🍐' },\n                    { f: 'ǜ', syl: 'lǜ', py: 'lǜ sè', sc: '绿色', tc: '綠色', en: 'green', emoji: '🍃' },\n                    { f: 'ù', syl: 'lù', py: 'dà lù', sc: '大路', tc: '大路', en: 'big road', emoji: '🛣️' },\n                    { f: 'óng', syl: 'lóng', py: 'kǒng lóng', sc: '恐龙', tc: '恐龍', en: 'dinosaur', emoji: '🦕' },\n                    { f: 'iù', syl: 'liù', py: 'liù gè', sc: '六个', tc: '六個', en: 'six', emoji: '6️⃣' }\n                ],\n                two: [\n                    ['a', 'lā lá lǎ là la'],\n                    ['ai', 'lái lài'],\n                    ['an', 'lán lǎn làn'],\n                    ['ang', 'lāng láng lǎng làng'],\n                    ['ao', 'lāo láo lǎo lào'],\n                    ['e', 'lē lè le'],\n                    ['ei', 'lēi léi lěi lèi'],\n                    ['eng', 'lēng léng lěng lèng'],\n                    ['i', 'lī lí lǐ lì'],\n                    ['ie', 'liē lié liě liè'],\n                    ['in', 'lín lǐn lìn'],\n                    ['ing', 'líng lǐng lìng'],\n                    ['ong', 'lōng lóng lǒng lòng'],\n                    ['ou', 'lōu lóu lǒu lòu'],\n                    ['u', 'lū lú lǔ lù'],\n                    ['ü', 'lǘ lǚ lǜ']\n                ],\n                three: [\n                    ['i', 'an', 'lián liǎn liàn'],\n                    ['i', 'ao', 'liāo liáo liǎo liào'],\n                    ['u', 'an', 'luán luǎn luàn'],\n                    ['u', 'o', 'luō luó luǒ luò']\n                ]\n            },\n            g: {\n                speak: '哥',\n                enCue: \"like 'k' in 'sky' (unaspirated)\",\n                examples: [\n                    { f: 'ē', syl: 'gē', py: 'gē ge', sc: '哥哥', tc: '哥哥', en: 'older brother', emoji: '👦' },\n                    { f: 'āo', syl: 'gāo', py: 'gāo shān', sc: '高山', tc: '高山', en: 'high mountain', emoji: '🏔️' },\n                    { f: 'ǒu', syl: 'gǒu', py: 'xiǎo gǒu', sc: '小狗', tc: '小狗', en: 'puppy', emoji: '🐶' },\n                    { f: 'uā', syl: 'guā', py: 'xī guā', sc: '西瓜', tc: '西瓜', en: 'watermelon', emoji: '🍉' },\n                    { f: 'ǔ', syl: 'gǔ', py: 'dǎ gǔ', sc: '打鼓', tc: '打鼓', en: 'beat drum', emoji: '🥁' },\n                    { f: 'uǒ', syl: 'guǒ', py: 'shuǐ guǒ', sc: '水果', tc: '水果', en: 'fruit', emoji: '🍇' }\n                ],\n                two: [\n                    ['a', 'gā gá gǎ gà'],\n                    ['ai', 'gāi gǎi gài'],\n                    ['an', 'gān gǎn gàn'],\n                    ['ang', 'gāng gǎng gàng'],\n                    ['ao', 'gāo gǎo gào'],\n                    ['e', 'gē gé gě gè'],\n                    ['ei', 'gěi'],\n                    ['en', 'gēn gěn gèn'],\n                    ['eng', 'gēng gěng gèng'],\n                    ['ong', 'gōng gǒng gòng'],\n                    ['ou', 'gōu gǒu gòu'],\n                    ['u', 'gū gú gǔ gù']\n                ],\n                three: [\n                    ['u', 'a', 'guā guǎ guà'],\n                    ['u', 'ai', 'guāi guǎi guài'],\n                    ['u', 'an', 'guān guǎn guàn'],\n                    ['u', 'ang', 'guāng guǎng guàng'],\n                    ['u', 'o', 'guō guó guǒ guò']\n                ]\n            },\n            k: {\n                speak: '科',\n                enCue: \"like 'k' in 'kite' (strong puff of air)\",\n                examples: [\n                    { f: 'āi', syl: 'kāi', py: 'kāi mén', sc: '开门', tc: '開門', en: 'open door', emoji: '🔓' },\n                    { f: 'àn', syl: 'kàn', py: 'kàn shū', sc: '看书', tc: '看書', en: 'read book', emoji: '📚' },\n                    { f: 'ǒu', syl: 'kǒu', py: 'mén kǒu', sc: '门口', tc: '門口', en: 'doorway', emoji: '🚪' },\n                    { f: 'ū', syl: 'kū', py: 'kū le', sc: '哭了', tc: '哭了', en: 'cried', emoji: '😭' },\n                    { f: 'è', syl: 'kè', py: 'shàng kè', sc: '上课', tc: '上課', en: 'have class', emoji: '🧑‍🏫' }\n                ],\n                two: [\n                    ['a', 'kā kǎ kà'],\n                    ['ai', 'kāi kǎi kài'],\n                    ['an', 'kān kǎn kàn'],\n                    ['ang', 'kāng káng kàng'],\n                    ['ao', 'kāo kǎo kào'],\n                    ['e', 'kē ké kě kè'],\n                    ['en', 'kěn'],\n                    ['eng', 'kēng'],\n                    ['ong', 'kōng kǒng kòng'],\n                    ['ou', 'kōu kǒu kòu'],\n                    ['u', 'kū kǔ kù']\n                ],\n                three: [\n                    ['u', 'a', 'kuā kuǎ kuà'],\n                    ['u', 'ai', 'kuǎi kuài'],\n                    ['u', 'an', 'kuān kuǎn'],\n                    ['u', 'ang', 'kuāng kuáng kuàng'],\n                    ['u', 'o', 'kuò']\n                ]\n            },\n            h: {\n                speak: '喝',\n                enCue: \"like a soft 'ch' in Scottish 'loch' (rough h)\",\n                examples: [\n                    { f: 'ē', syl: 'hē', py: 'hē shuǐ', sc: '喝水', tc: '喝水', en: 'drink water', emoji: '🥛' },\n                    { f: 'é', syl: 'hé', py: 'xiǎo hé', sc: '小河', tc: '小河', en: 'river', emoji: '🏞️' },\n                    { f: 'ǎo', syl: 'hǎo', py: 'nǐ hǎo', sc: '你好', tc: '你好', en: 'hello', emoji: '👍' },\n                    { f: 'óng', syl: 'hóng', py: 'hóng sè', sc: '红色', tc: '紅色', en: 'red', emoji: '❤️' },\n                    { f: 'uā', syl: 'huā', py: 'hóng huā', sc: '红花', tc: '紅花', en: 'red flower', emoji: '🌹' },\n                    { f: 'uǒ', syl: 'huǒ', py: 'huǒ chē', sc: '火车', tc: '火車', en: 'train', emoji: '🚂' }\n                ],\n                two: [\n                    ['a', 'hā há hǎ hà'],\n                    ['ai', 'hāi hái hǎi hài'],\n                    ['an', 'hān hán hǎn hàn'],\n                    ['ang', 'hāng háng hǎng hàng'],\n                    ['ao', 'hāo háo hǎo hào'],\n                    ['e', 'hē hé hè'],\n                    ['ei', 'hēi'],\n                    ['en', 'hěn hèn'],\n                    ['eng', 'hēng héng hèng'],\n                    ['ong', 'hōng hóng hǒng hòng'],\n                    ['ou', 'hōu hóu hǒu hòu'],\n                    ['u', 'hū hú hǔ hù']\n                ],\n                three: [\n                    ['u', 'a', 'huā huá huà'],\n                    ['u', 'ai', 'huái huài'],\n                    ['u', 'an', 'huān huán huǎn huàn'],\n                    ['u', 'ang', 'huāng huáng huǎng huàng'],\n                    ['u', 'o', 'huō huó huǒ huò']\n                ]\n            },\n            j: {\n                speak: '基',\n                enCue: \"like 'j' in 'jeep' (flat tongue, smile; drops dots on ü)\",\n                examples: [\n                    { f: 'ī', syl: 'jī', py: 'xiǎo jī', sc: '小鸡', tc: '小雞', en: 'chick', emoji: '🐥' },\n                    { f: 'ǐ', syl: 'jǐ', py: 'jǐ gè', sc: '几个', tc: '幾個', en: 'how many', emoji: '❓' },\n                    { f: 'ū', syl: 'jū', py: 'jū zhù', sc: '居住', tc: '居住', en: 'live in', emoji: '🏘️' },\n                    { f: 'ú', syl: 'jú', py: 'jú zi', sc: '橘子', tc: '橘子', en: 'tangerine', emoji: '🍊' },\n                    { f: 'iā', syl: 'jiā', py: 'huí jiā', sc: '回家', tc: '回家', en: 'go home', emoji: '🏠' },\n                    { f: 'iǔ', syl: 'jiǔ', py: 'jiǔ yuè', sc: '九月', tc: '九月', en: 'September', emoji: '9️⃣' }\n                ],\n                two: [\n                    ['i', 'jī jí jǐ jì'],\n                    ['ie', 'jiē jié jiě jiè'],\n                    ['in', 'jīn jǐn jìn'],\n                    ['ing', 'jīng jǐng jìng'],\n                    ['iu', 'jiū jiǔ jiù'],\n                    ['ü → u', 'jū jú jǔ jù'],\n                    ['üe → ue', 'juē jué juě juè'],\n                    ['ün → un', 'jūn jùn']\n                ],\n                three: [\n                    ['i', 'a', 'jiā jiá jiǎ jià'],\n                    ['i', 'an', 'jiān jiǎn jiàn'],\n                    ['i', 'ang', 'jiāng jiǎng jiàng'],\n                    ['i', 'ao', 'jiāo jiáo jiǎo jiào'],\n                    ['i', 'ong', 'jiōng jiǒng']\n                ]\n            },\n            q: {\n                speak: '欺',\n                enCue: \"like 'ch' in 'cheese' (flat tongue + strong air; drops dots on ü)\",\n                examples: [\n                    { f: 'ī', syl: 'qī', py: 'qī gè', sc: '七个', tc: '七個', en: 'seven', emoji: '7️⃣' },\n                    { f: 'ì', syl: 'qì', py: 'qì qiú', sc: '气球', tc: '氣球', en: 'balloon', emoji: '🎈' },\n                    { f: 'ù', syl: 'qù', py: 'chū qù', sc: '出去', tc: '出去', en: 'go out', emoji: '🚶' },\n                    { f: 'iú', syl: 'qiú', py: 'zú qiú', sc: '足球', tc: '足球', en: 'soccer', emoji: '⚽' },\n                    { f: 'iū', syl: 'qiū', py: 'qiū tiān', sc: '秋天', tc: '秋天', en: 'autumn', emoji: '🍂' },\n                    { f: 'ián', syl: 'qián', py: 'qián miàn', sc: '前面', tc: '前面', en: 'front', emoji: '➡️' }\n                ],\n                two: [\n                    ['i', 'qī qí qǐ qì'],\n                    ['ie', 'qiē qié qiě qiè'],\n                    ['in', 'qīn qín qǐn qìn'],\n                    ['ing', 'qīng qíng qǐng qìng'],\n                    ['iu', 'qiū qiú'],\n                    ['ü → u', 'qū qú qǔ qù'],\n                    ['üe → ue', 'quē qué què'],\n                    ['ün → un', 'qūn qún']\n                ],\n                three: [\n                    ['i', 'a', 'qiā qiǎ qià'],\n                    ['i', 'an', 'qiān qián qiǎn qiàn'],\n                    ['i', 'ang', 'qiāng qiáng qiǎng qiàng'],\n                    ['i', 'ao', 'qiāo qiáo qiǎo qiào'],\n                    ['i', 'ong', 'qiōng qióng']\n                ]\n            },\n            x: {\n                speak: '希',\n                enCue: \"like 'sh' in 'sheep' (flat tongue, smile; drops dots on ü)\",\n                examples: [\n                    { f: 'ī', syl: 'xī', py: 'xī guā', sc: '西瓜', tc: '西瓜', en: 'watermelon', emoji: '🍉' },\n                    { f: 'ǐ', syl: 'xǐ', py: 'xǐ shǒu', sc: '洗手', tc: '洗手', en: 'wash hands', emoji: '🧼' },\n                    { f: 'uě', syl: 'xuě', py: 'xià xuě', sc: '下雪', tc: '下雪', en: 'snowing', emoji: '❄️' },\n                    { f: 'ué', syl: 'xué', py: 'xué xí', sc: '学习', tc: '學習', en: 'study', emoji: '📝' },\n                    { f: 'iǎo', syl: 'xiǎo', py: 'xiǎo yú', sc: '小鱼', tc: '小魚', en: 'little fish', emoji: '🐟' },\n                    { f: 'īng', syl: 'xīng', py: 'xīng xing', sc: '星星', tc: '星星', en: 'stars', emoji: '✨' }\n                ],\n                two: [\n                    ['i', 'xī xí xǐ xì'],\n                    ['ie', 'xiē xié xiě xiè'],\n                    ['in', 'xīn xín xìn'],\n                    ['ing', 'xīng xíng xǐng xìng'],\n                    ['iu', 'xiū xiǔ xiù'],\n                    ['ü → u', 'xū xú xǔ xù'],\n                    ['üe → ue', 'xuē xué xuě xuè'],\n                    ['ün → un', 'xūn xún xùn']\n                ],\n                three: [\n                    ['i', 'a', 'xiā xiá xià'],\n                    ['i', 'an', 'xiān xián xiǎn xiàn'],\n                    ['i', 'ang', 'xiāng xiáng xiǎng xiàng'],\n                    ['i', 'ao', 'xiāo xiáo xiǎo xiào'],\n                    ['i', 'ong', 'xiōng xióng']\n                ]\n            },\n            zh: {\n                speak: '知',\n                enCue: \"like 'j' in 'jam' (tongue tip CURLED back, unaspirated)\",\n                examples: [\n                    { f: 'ū', syl: 'zhū', py: 'xiǎo zhū', sc: '小猪', tc: '小豬', en: 'piglet', emoji: '🐷' },\n                    { f: 'ú', syl: 'zhú', py: 'zhú zi', sc: '竹子', tc: '竹子', en: 'bamboo', emoji: '🎋' },\n                    { f: 'ī', syl: 'zhī', py: 'zhī dào', sc: '知道', tc: '知道', en: 'know', emoji: '💡' },\n                    { f: 'ǐ', syl: 'zhǐ', py: 'bái zhǐ', sc: '白纸', tc: '白紙', en: 'white paper', emoji: '📄' },\n                    { f: 'ōng', syl: 'zhōng', py: 'zhōng guó', sc: '中国', tc: '中國', en: 'China', emoji: '🇨🇳' }\n                ],\n                two: [\n                    ['a', 'zhā zhá zhǎ zhà'],\n                    ['ai', 'zhāi zhái zhǎi zhài'],\n                    ['an', 'zhān zhǎn zhàn'],\n                    ['ang', 'zhāng zhǎng zhàng'],\n                    ['ao', 'zhāo zháo zhǎo zhào'],\n                    ['e', 'zhē zhé zhě zhè'],\n                    ['en', 'zhēn zhěn zhèn'],\n                    ['eng', 'zhēng zhěng zhèng'],\n                    ['i', 'zhī zhí zhǐ zhì'],\n                    ['ong', 'zhōng zhǒng zhòng'],\n                    ['ou', 'zhōu zhóu zhǒu zhòu'],\n                    ['u', 'zhū zhú zhǔ zhù']\n                ],\n                three: [\n                    ['u', 'a', 'zhuā zhuǎ'],\n                    ['u', 'an', 'zhuān zhuǎn zhuàn'],\n                    ['u', 'ang', 'zhuāng zhuǎng zhuàng'],\n                    ['u', 'o', 'zhuō zhuó']\n                ]\n            },\n            ch: {\n                speak: '吃',\n                enCue: \"like 'ch' in 'church' (curled tongue + strong puff)\",\n                examples: [\n                    { f: 'ī', syl: 'chī', py: 'chī fàn', sc: '吃饭', tc: '吃飯', en: 'eat meal', emoji: '🍜' },\n                    { f: 'ē', syl: 'chē', py: 'qì chē', sc: '汽车', tc: '汽車', en: 'car', emoji: '🚗' },\n                    { f: 'á', syl: 'chá', py: 'hē chá', sc: '喝茶', tc: '喝茶', en: 'drink tea', emoji: '🍵' },\n                    { f: 'óng', syl: 'chóng', py: 'chóng zi', sc: '虫子', tc: '蟲子', en: 'bug', emoji: '🐛' },\n                    { f: 'ūn', syl: 'chūn', py: 'chūn tiān', sc: '春天', tc: '春天', en: 'spring', emoji: '🌷' }\n                ],\n                two: [\n                    ['a', 'chā chá chǎ chà'],\n                    ['ai', 'chāi chái chǎi'],\n                    ['an', 'chān chán chǎn chàn'],\n                    ['ang', 'chāng cháng chǎng chàng'],\n                    ['ao', 'chāo cháo chǎo chào'],\n                    ['e', 'chē chě chè'],\n                    ['en', 'chēn chén chèn'],\n                    ['eng', 'chēng chéng chěng chèng'],\n                    ['i', 'chī chí chǐ chì'],\n                    ['ong', 'chōng chóng chǒng chòng'],\n                    ['ou', 'chōu chóu chǒu chòu'],\n                    ['u', 'chū chú chǔ chù']\n                ],\n                three: [\n                    ['u', 'an', 'chuān chuán chuǎn chuàn'],\n                    ['u', 'ang', 'chuāng chuáng chuǎng chuàng'],\n                    ['u', 'o', 'chuō chuò']\n                ]\n            },\n            sh: {\n                speak: '诗',\n                enCue: \"like 'sh' in 'shoe' (tongue tip CURLED back)\",\n                examples: [\n                    { f: 'ū', syl: 'shū', py: 'shū bāo', sc: '书包', tc: '書包', en: 'schoolbag', emoji: '🎒' },\n                    { f: 'ī', syl: 'shī', py: 'lǎo shī', sc: '老师', tc: '老師', en: 'teacher', emoji: '👩‍🏫' },\n                    { f: 'í', syl: 'shí', py: 'shí gè', sc: '十个', tc: '十個', en: 'ten', emoji: '🔟' },\n                    { f: 'ān', syl: 'shān', py: 'gāo shān', sc: '高山', tc: '高山', en: 'mountain', emoji: '⛰️' },\n                    { f: 'uǐ', syl: 'shuǐ', py: 'hē shuǐ', sc: '喝水', tc: '喝水', en: 'drink water', emoji: '💧' }\n                ],\n                two: [\n                    ['a', 'shā shá shǎ shà'],\n                    ['ai', 'shāi shǎi shài'],\n                    ['an', 'shān shǎn shàn'],\n                    ['ang', 'shāng shǎng shàng'],\n                    ['ao', 'shāo sháo shǎo shào'],\n                    ['e', 'shē shé shě shè'],\n                    ['en', 'shēn shén shěn shèn'],\n                    ['eng', 'shēng shéng shěng shèng'],\n                    ['i', 'shī shí shǐ shì'],\n                    ['ou', 'shōu shóu shǒu shòu'],\n                    ['u', 'shū shú shǔ shù']\n                ],\n                three: [\n                    ['u', 'a', 'shuā shuǎ'],\n                    ['u', 'ai', 'shuāi shuǎi shuài'],\n                    ['u', 'an', 'shuān shuàn'],\n                    ['u', 'ang', 'shuāng shuǎng'],\n                    ['u', 'o', 'shuō shuò']\n                ]\n            },\n            r: {\n                speak: '日',\n                enCue: \"like 'r' in 'red' + buzz of 's' in 'measure' (curled)\",\n                examples: [\n                    { f: 'ì', syl: 'rì', py: 'rì chū', sc: '日出', tc: '日出', en: 'sunrise', emoji: '🌅' },\n                    { f: 'én', syl: 'rén', py: 'dà rén', sc: '大人', tc: '大人', en: 'adult', emoji: '🧑' },\n                    { f: 'è', syl: 'rè', py: 'rè qíng', sc: '热情', tc: '熱情', en: 'warm', emoji: '🔥' },\n                    { f: 'òu', syl: 'ròu', py: 'niú ròu', sc: '牛肉', tc: '牛肉', en: 'beef', emoji: '🥩' },\n                    { f: 'ù', syl: 'rù', py: 'jìn rù', sc: '进入', tc: '進入', en: 'enter', emoji: '↪️' }\n                ],\n                two: [\n                    ['an', 'rán rǎn'],\n                    ['ang', 'rāng ráng rǎng ràng'],\n                    ['ao', 'ráo rǎo rào'],\n                    ['e', 'rě rè'],\n                    ['en', 'rén rěn rèn'],\n                    ['eng', 'rēng réng'],\n                    ['i', 'rì'],\n                    ['ong', 'róng rǒng'],\n                    ['ou', 'róu ròu'],\n                    ['u', 'rú rǔ rù']\n                ],\n                three: [\n                    ['u', 'an', 'ruǎn'],\n                    ['u', 'o', 'ruò']\n                ]\n            },\n            z: {\n                speak: '资',\n                enCue: \"like 'ds' in 'kids' (flat tongue, unaspirated)\",\n                examples: [\n                    { f: 'ì', syl: 'zì', py: 'xiě zì', sc: '写字', tc: '寫字', en: 'write', emoji: '✍️' },\n                    { f: 'ǐ', syl: 'zǐ', py: 'zǐ sè', sc: '紫色', tc: '紫色', en: 'purple', emoji: '💜' },\n                    { f: 'ǎo', syl: 'zǎo', py: 'zǎo shang', sc: '早上', tc: '早上', en: 'morning', emoji: '🌄' },\n                    { f: 'ǒu', syl: 'zǒu', py: 'zǒu lù', sc: '走路', tc: '走路', en: 'walk', emoji: '🚶' },\n                    { f: 'ú', syl: 'zú', py: 'zú qiú', sc: '足球', tc: '足球', en: 'football', emoji: '⚽' }\n                ],\n                two: [\n                    ['a', 'zā zá zǎ'],\n                    ['ai', 'zāi zǎi zài'],\n                    ['an', 'zān zǎn zàn'],\n                    ['ang', 'zāng zǎng zàng'],\n                    ['ao', 'zāo záo zǎo zào'],\n                    ['e', 'zé zè'],\n                    ['ei', 'zéi'],\n                    ['en', 'zěn zèn'],\n                    ['eng', 'zēng zèng'],\n                    ['i', 'zī zǐ zì zi'],\n                    ['ong', 'zōng zǒng zòng'],\n                    ['ou', 'zōu zǒu zòu'],\n                    ['u', 'zū zú zǔ']\n                ],\n                three: [\n                    ['u', 'an', 'zuān zuǎn zuàn'],\n                    ['u', 'o', 'zuō zuó zuǒ zuò']\n                ]\n            },\n            c: {\n                speak: '雌',\n                enCue: \"like 'ts' in 'cats' (flat tongue + strong puff)\",\n                examples: [\n                    { f: 'ǎo', syl: 'cǎo', py: 'xiǎo cǎo', sc: '小草', tc: '小草', en: 'grass', emoji: '🌿' },\n                    { f: 'ài', syl: 'cài', py: 'qīng cài', sc: '青菜', tc: '青菜', en: 'greens', emoji: '🥬' },\n                    { f: 'í', syl: 'cí', py: 'cí diǎn', sc: '词典', tc: '詞典', en: 'dictionary', emoji: '📕' },\n                    { f: 'ì', syl: 'cì', py: 'cì wei', sc: '刺猬', tc: '刺蝟', en: 'hedgehog', emoji: '🦔' },\n                    { f: 'óng', syl: 'cóng', py: 'cóng lái', sc: '从来', tc: '從來', en: 'always', emoji: '⏳' }\n                ],\n                two: [\n                    ['a', 'cā'],\n                    ['ai', 'cāi cái cǎi cài'],\n                    ['an', 'cān cán cǎn càn'],\n                    ['ang', 'cāng cáng'],\n                    ['ao', 'cāo cáo cǎo'],\n                    ['e', 'cè'],\n                    ['en', 'cēn cén'],\n                    ['eng', 'cēng céng cèng'],\n                    ['i', 'cī cí cǐ cì'],\n                    ['ong', 'cōng cóng'],\n                    ['ou', 'còu'],\n                    ['u', 'cū cú cù']\n                ],\n                three: [\n                    ['u', 'an', 'cuān cuán cuàn'],\n                    ['u', 'o', 'cuō cuó cuò']\n                ]\n            },\n            s: {\n                speak: '思',\n                enCue: \"like 's' in 'sun' (flat tongue behind teeth)\",\n                examples: [\n                    { f: 'ān', syl: 'sān', py: 'sān gè', sc: '三个', tc: '三個', en: 'three', emoji: '3️⃣' },\n                    { f: 'ì', syl: 'sì', py: 'sì yuè', sc: '四月', tc: '四月', en: 'April', emoji: '4️⃣' },\n                    { f: 'ǎn', syl: 'sǎn', py: 'yǔ sǎn', sc: '雨伞', tc: '雨傘', en: 'umbrella', emoji: '☂️' },\n                    { f: 'ēn', syl: 'sēn', py: 'sēn lín', sc: '森林', tc: '森林', en: 'forest', emoji: '🌲' },\n                    { f: 'ōng', syl: 'sōng', py: 'sōng shǔ', sc: '松鼠', tc: '松鼠', en: 'squirrel', emoji: '🐿️' }\n                ],\n                two: [\n                    ['a', 'sā sǎ sà'],\n                    ['ai', 'sāi sài'],\n                    ['an', 'sān sǎn sàn'],\n                    ['ang', 'sāng sǎng sàng'],\n                    ['ao', 'sāo sǎo sào'],\n                    ['e', 'sè'],\n                    ['en', 'sēn'],\n                    ['eng', 'sēng'],\n                    ['i', 'sī sǐ sì'],\n                    ['ong', 'sōng sǒng sòng'],\n                    ['ou', 'sōu sǒu sòu'],\n                    ['u', 'sū sú sù']\n                ],\n                three: [\n                    ['u', 'an', 'suān suàn'],\n                    ['u', 'o', 'suō suǒ']\n                ]\n            },\n            y: {\n                speak: '衣',\n                enCue: \"like 'y' in 'yes' (drops dots when paired with ü)\",\n                examples: [\n                    { f: 'ī', syl: 'yī', py: 'yī fu', sc: '衣服', tc: '衣服', en: 'clothes', emoji: '👕' },\n                    { f: 'ú', syl: 'yú', py: 'xiǎo yú', sc: '小鱼', tc: '小魚', en: 'little fish', emoji: '🐟' },\n                    { f: 'ǔ', syl: 'yǔ', py: 'xià yǔ', sc: '下雨', tc: '下雨', en: 'raining', emoji: '🌧️' },\n                    { f: 'uè', syl: 'yuè', py: 'yuè liang', sc: '月亮', tc: '月亮', en: 'moon', emoji: '🌙' },\n                    { f: 'ún', syl: 'yún', py: 'bái yún', sc: '白云', tc: '白雲', en: 'white cloud', emoji: '☁️' },\n                    { f: 'áng', syl: 'yáng', py: 'tài yáng', sc: '太阳', tc: '太陽', en: 'sun', emoji: '☀️' }\n                ],\n                two: [\n                    ['a', 'yā yá yǎ yà'],\n                    ['an', 'yān yán yǎn yàn'],\n                    ['ang', 'yāng yáng yǎng yàng'],\n                    ['ao', 'yāo yáo yǎo yào'],\n                    ['e', 'yē yé yě yè'],\n                    ['i', 'yī yí yǐ yì'],\n                    ['in', 'yīn yín yǐn yìn'],\n                    ['ing', 'yīng yíng yǐng yìng'],\n                    ['ong', 'yōng yóng yǒng yòng'],\n                    ['ou', 'yōu yóu yǒu yòu'],\n                    ['ü → u', 'yū yú yǔ yù'],\n                    ['üe → ue', 'yuē yuè'],\n                    ['ün → un', 'yūn yún yǔn yùn']\n                ],\n                three: []\n            },\n            w: {\n                speak: '乌',\n                enCue: \"like 'w' in 'water'\",\n                examples: [\n                    { f: 'ū', syl: 'wū', py: 'wū yā', sc: '乌鸦', tc: '烏鴉', en: 'crow', emoji: '🐦‍⬛' },\n                    { f: 'ǔ', syl: 'wǔ', py: 'zhōng wǔ', sc: '中午', tc: '中午', en: 'noon', emoji: '🕛' },\n                    { f: 'ǒ', syl: 'wǒ', py: 'wǒ men', sc: '我们', tc: '我們', en: 'we/us', emoji: '🙋' },\n                    { f: 'ā', syl: 'wā', py: 'qīng wā', sc: '青蛙', tc: '青蛙', en: 'frog', emoji: '🐸' },\n                    { f: 'áng', syl: 'wáng', py: 'guó wáng', sc: '国王', tc: '國王', en: 'king', emoji: '👑' }\n                ],\n                two: [\n                    ['a', 'wā wá wǎ wà wa'],\n                    ['ai', 'wāi wǎi wài'],\n                    ['an', 'wān wán wǎn wàn'],\n                    ['ang', 'wāng wáng wǎng wàng'],\n                    ['ei', 'wēi wéi wěi wèi'],\n                    ['en', 'wēn wén wěn wèn'],\n                    ['eng', 'wēng wěng wèng'],\n                    ['o', 'wō wǒ wò'],\n                    ['u', 'wū wú wǔ wù']\n                ],\n                three: []\n            }\n        };\n\n        // Helper mapping for more accurate single-syllable Mandarin pronunciation\n        const SINGLE_SPEAK_MAP = {\n            'bā':'八','bá':'拔','bǎ':'把','bà':'爸','ba':'吧','bō':'波','bó':'伯','bǒ':'跛','bò':'簸','bī':'逼','bí':'鼻','bǐ':'笔','bì':'必',\n            'pā':'趴','pá':'爬','pǎ':'啪','pà':'怕','pō':'坡','pí':'皮','pǐ':'匹','pì':'屁',\n            'mā':'妈','má':'麻','mǎ':'马','mà':'骂','ma':'吗','mǐ':'米','mù':'木',\n            'fā':'发','fá':'罚','fǎ':'法','fà':'发','fēi':'飞','fú':'福',\n            'dā':'搭','dá':'答','dǎ':'打','dà':'大','dì':'地','dú':'读','dōu':'都',\n            'tā':'他','tǎ':'塔','tà':'踏','tù':'兔','tóu':'头','tī':'踢',\n            'nǐ':'你','nǚ':'女','niú':'牛','nán':'南','lè':'乐','lí':'梨','lǜ':'绿','lù':'路',\n            'gē':'歌','gāo':'高','gǒu':'狗','guā':'瓜','guǒ':'果','kāi':'开','kàn':'看','kǒu':'口','kū':'哭','kè':'课',\n            'hē':'喝','hé':'河','hǎo':'好','hóng':'红','huā':'花','huǒ':'火',\n            'jī':'鸡','jǐ':'几','jū':'居','jú':'橘','jǔ':'举','jù':'句','jiā':'家','jiǔ':'九',\n            'qī':'七','qì':'气','qù':'去','qū':'区','qú':'渠','qǔ':'取','qiú':'球',\n            'xī':'西','xǐ':'洗','xū':'需','xú':'徐','xǔ':'许','xù':'续','xuě':'雪','xué':'学',\n            'zhū':'猪','zhú':'竹','zhī':'知','zhǐ':'纸','zhōng':'中',\n            'chī':'吃','chē':'车','chá':'茶','chóng':'虫','chūn':'春',\n            'shū':'书','shī':'师','shí':'十','shān':'山','shuǐ':'水',\n            'rì':'日','rén':'人','rè':'热','ròu':'肉','rù':'入',\n            'zì':'字','zǐ':'紫','zǎo':'早','zǒu':'走','zú':'足',\n            'cǎo':'草','cài':'菜','cí':'词','cì':'刺','cóng':'从',\n            'sān':'三','sì':'四','sǎn':'伞','sōng':'松',\n            'yī':'衣','yú':'鱼','yǔ':'雨','yuè':'月','yún':'云','yáng':'羊',\n            'wū':'乌','wǔ':'五','wǒ':'我','wā':'蛙','wáng':'王'\n        };\n\n\n        const FINAL_SPEAK_MAP = {\n            'a':'啊','ā':'啊','á':'嗄','ǎ':'啊','à':'啊',\n            'o':'喔','ō':'喔','ó':'喔','ǒ':'喔','ò':'喔',\n            'e':'鹅','ē':'鹅','é':'鹅','ě':'恶','è':'饿',\n            'i':'衣','ī':'衣','í':'姨','ǐ':'椅','ì':'意',\n            'u':'乌','ū':'乌','ú':'无','ǔ':'五','ù':'雾',\n            'ü':'迂','ǖ':'迂','ǘ':'鱼','ǚ':'雨','ǜ':'玉',\n            'ai':'哀','āi':'哀','ái':'癌','ǎi':'矮','ài':'爱',\n            'ei':'诶','ēi':'诶','éi':'诶','ěi':'诶','èi':'诶',\n            'ui':'威','uī':'威','uí':'危','uǐ':'伟','uì':'位',\n            'ao':'熬','āo':'凹','áo':'熬','ǎo':'袄','ào':'奥',\n            'ou':'欧','ōu':'欧','óu':'欧','ǒu':'偶','òu':'鸥',\n            'iu':'优','iū':'优','iú':'油','iǔ':'友','iù':'右',\n            'ie':'耶','iē':'耶','ié':'爷','iě':'野','iè':'夜',\n            'üe':'约','üē':'约','üé':'瘸','üě':'雪','üè':'月',\n            'er':'儿','ér':'儿','ěr':'耳','èr':'二',\n            'an':'安','ān':'安','án':'寒','ǎn':'俺','àn':'岸',\n            'en':'恩','ēn':'恩','én':'恩','ěn':'嗯','èn':'摁',\n            'in':'因','īn':'因','ín':'吟','ǐn':'引','ìn':'印',\n            'un':'温','ūn':'温','ún':'云','ǔn':'稳','ùn':'问',\n            'ün':'晕','ǖn':'晕','ǘn':'云','ǚn':'允','ǜn':'韵',\n            'ang':'昂','āng':'肮','áng':'昂','ǎng':'仰','àng':'盎',\n            'eng':'鞥','ēng':'鞥','éng':'鞥','ěng':'鞥','èng':'鞥',\n            'ing':'英','īng':'英','íng':'赢','ǐng':'影','ìng':'硬',\n            'ong':'翁','ōng':'翁','óng':'翁','ǒng':'涌','òng':'弄',\n            'ia':'呀','iā':'呀','iá':'牙','iǎ':'哑','ià':'亚',\n            'ua':'蛙','uā':'蛙','uá':'娃','uǎ':'瓦','uà':'袜',\n            'uo':'窝','uō':'窝','uó':'国','uǒ':'果','uò':'握',\n            'ian':'烟','iān':'烟','ián':'言','iǎn':'眼','iàn':'燕',\n            'uan':'弯','uān':'弯','uán':'完','uǎn':'碗','uàn':'万',\n            'üan':'冤','üān':'冤','üán':'元','üǎn':'远','üàn':'愿',\n            'iang':'央','iāng':'央','iáng':'羊','iǎng':'养','iàng':'样',\n            'uang':'汪','uāng':'汪','uáng':'王','uǎng':'往','uàng':'望',\n            'iao':'腰','iāo':'腰','iáo':'摇','iǎo':'咬','iào':'要',\n            'iong':'雍','iōng':'雍','ióng':'永','iǒng':'勇','iòng':'用'\n        };\n        function getSpeakTextForToken(token) {\n            if (SINGLE_SPEAK_MAP[token]) return SINGLE_SPEAK_MAP[token];\n            if (FINAL_SPEAK_MAP[token]) return FINAL_SPEAK_MAP[token];\n            return token;\n        }\n\n        // =========================================================================\n        // 2. USER PREFERENCES (localStorage)\n        // =========================================================================\n        const STORAGE_KEY = 'pinyin_workbook_prefs_v2';\n        let prefs = {\n            script: 'sc', // 'sc' | 'tc'\n            showEN: true,\n            ttsOn: true,\n            bigScreen: false,\n            speed: 0.8,\n            currentInitial: 'b',\n            currentView: 'examples' // 'examples' | 'two' | 'three'\n        };\n\n        try {\n            const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));\n            if (saved) prefs = { ...prefs, ...saved };\n        } catch (e) {}\n\n        function savePrefs() {\n            try {\n                localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));\n            } catch (e) {}\n        }\n\n        // =========================================================================\n        // 3. STRICT MANDARIN TTS (EXCLUDES CANTONESE)\n        // =========================================================================\n        let mandarinVoice = null;\n        let activeRowTimer = null;\n\n        function initMandarinVoice() {\n            if (!('speechSynthesis' in window)) return;\n            const pick = () => {\n                const voices = window.speechSynthesis.getVoices() || [];\n                const filtered = voices.filter(v => {\n                    const lang = (v.lang || '').toLowerCase();\n                    const name = (v.name || '').toLowerCase();\n                    const isCantonese =\n                        lang.includes('hk') ||\n                        lang.includes('yue') ||\n                        name.includes('cantonese') ||\n                        name.includes('hong kong') ||\n                        name.includes('粤') ||\n                        name.includes('廣東');\n                    if (isCantonese) return false;\n                    return (\n                        lang === 'zh-cn' ||\n                        lang === 'cmn-hans-cn' ||\n                        lang.startsWith('cmn') ||\n                        lang.includes('zh-sg') ||\n                        name.includes('mandarin') ||\n                        name.includes('putonghua')\n                    );\n                });\n\n                mandarinVoice =\n                    filtered.find(v => (v.lang || '').toLowerCase() === 'zh-cn') ||\n                    filtered.find(v => (v.lang || '').toLowerCase().includes('cmn')) ||\n                    filtered[0] ||\n                    voices.find(v => (v.lang || '').toLowerCase() === 'zh-cn') ||\n                    null;\n            };\n            pick();\n            window.speechSynthesis.onvoiceschanged = pick;\n        }\n\n        function showToast(msg) {\n            const box = document.getElementById('toast');\n            document.getElementById('toastMsg').textContent = msg;\n            box.classList.remove('opacity-0', 'translate-y-2');\n            box.classList.add('opacity-100', 'translate-y-0');\n            clearTimeout(window._toastTimer);\n            window._toastTimer = setTimeout(() => {\n                box.classList.add('opacity-0', 'translate-y-2');\n                box.classList.remove('opacity-100', 'translate-y-0');\n            }, 2200);\n        }\n\n        function speakText(text, onDone = null, forceSpeak = false) {\n            // Respect Master TTS Switch unless explicitly forced inside focus modal button\n            if (!prefs.ttsOn && !forceSpeak) {\n                if (onDone) setTimeout(onDone, 360);\n                return;\n            }\n            if (!('speechSynthesis' in window)) {\n                showToast(`🔇 Speech not supported: ${text}`);\n                if (onDone) onDone();\n                return;\n            }\n            window.speechSynthesis.cancel();\n            const utter = new SpeechSynthesisUtterance(text);\n            utter.lang = 'zh-CN';\n            if (mandarinVoice) utter.voice = mandarinVoice;\n            utter.rate = prefs.speed;\n            utter.pitch = 1.02;\n            if (onDone) {\n                utter.onend = onDone;\n                utter.onerror = onDone;\n            }\n            window.speechSynthesis.speak(utter);\n        }\n\n        function speakSyllable(syl, btnEl) {\n            if (activeRowTimer) { clearTimeout(activeRowTimer); activeRowTimer = null; }\n            document.querySelectorAll('.is-speaking').forEach(el => el.classList.remove('is-speaking'));\n            if (btnEl) btnEl.classList.add('is-speaking');\n\n            const text = getSpeakTextForToken(syl);\n            speakText(text, () => {\n                if (btnEl) btnEl.classList.remove('is-speaking');\n            });\n            setTimeout(() => { if (btnEl) btnEl.classList.remove('is-speaking'); }, 900);\n        }\n\n        function playSequence(items, onStepComplete = null) {\n            if (activeRowTimer) { clearTimeout(activeRowTimer); activeRowTimer = null; }\n            document.querySelectorAll('.is-speaking').forEach(el => el.classList.remove('is-speaking'));\n            let i = 0;\n            const next = () => {\n                if (i >= items.length) {\n                    if (onStepComplete) onStepComplete();\n                    return;\n                }\n                const { text, el } = items[i];\n                document.querySelectorAll('.is-speaking').forEach(x => x.classList.remove('is-speaking'));\n                if (el) el.classList.add('is-speaking');\n                speakText(text, () => {\n                    i++;\n                    activeRowTimer = setTimeout(next, 180);\n                });\n            };\n            next();\n        }\n\n        // =========================================================================\n        // 4. UI CONTROLS\n        // =========================================================================\n        function setScript(mode) {\n            prefs.script = mode;\n            savePrefs();\n            document.getElementById('btnSC').className = mode === 'sc'\n                ? 'px-2.5 py-1 rounded-lg transition bg-white text-[#3b3532] shadow-sm'\n                : 'px-2.5 py-1 rounded-lg transition text-[#6f6660] hover:text-[#3b3532]';\n            document.getElementById('btnTC').className = mode === 'tc'\n                ? 'px-2.5 py-1 rounded-lg transition bg-white text-[#3b3532] shadow-sm'\n                : 'px-2.5 py-1 rounded-lg transition text-[#6f6660] hover:text-[#3b3532]';\n            renderWorkbookPage(prefs.currentInitial);\n            showToast(mode === 'sc' ? 'Switched to Simplified Chinese (SC)' : 'Switched to Traditional Chinese (TC)');\n        }\n\n        function toggleEN() {\n            prefs.showEN = !prefs.showEN;\n            savePrefs();\n            applyENState();\n        }\n\n        function applyENState() {\n            document.body.classList.toggle('hide-en', !prefs.showEN);\n            const btn = document.getElementById('btnEN');\n            btn.textContent = prefs.showEN ? 'Hints: ON' : 'Hints: OFF';\n            btn.className = prefs.showEN\n                ? 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-[#e1f5fe] border-[#81d4fa] text-[#0277bd]'\n                : 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-[#f3ece0] border-[#dfd3be] text-[#6f6660]';\n        }\n\n        function toggleTTS() {\n            prefs.ttsOn = !prefs.ttsOn;\n            savePrefs();\n            applyTTSState();\n            if (!prefs.ttsOn && 'speechSynthesis' in window) {\n                window.speechSynthesis.cancel();\n            }\n            showToast(prefs.ttsOn ? '🔊 Auto read-aloud ON' : '🔇 Auto read-aloud OFF (tap to highlight only)');\n        }\n\n        function applyTTSState() {\n            const btn = document.getElementById('btnTTS');\n            btn.textContent = prefs.ttsOn ? '🔊 Audio: ON' : '🔇 Audio: OFF';\n            btn.className = prefs.ttsOn\n                ? 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-[#fce4ec] border-[#f48fb1] text-[#b85c73]'\n                : 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-[#f3ece0] border-[#dfd3be] text-[#6f6660]';\n        }\n\n        function toggleBigScreen() {\n            prefs.bigScreen = !prefs.bigScreen;\n            savePrefs();\n            applyBigScreenState();\n            showToast(prefs.bigScreen ? '🖥️ Big Screen Mode ON' : 'Big Screen Mode OFF');\n        }\n\n        function toggleEN() {\n            prefs.showEN = !prefs.showEN;\n            savePrefs();\n            applyENState();\n        }\n\n        function applyENState() {\n            document.body.classList.toggle('hide-en', !prefs.showEN);\n            const btn = document.getElementById('btnEN');\n            btn.textContent = prefs.showEN ? 'EN: ON' : 'EN: OFF';\n            btn.className = prefs.showEN\n                ? 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-[#e1f5fe] border-[#81d4fa] text-[#0277bd]'\n                : 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-[#f3ece0] border-[#dfd3be] text-[#6f6660]';\n        }\n\n        function toggleTTS() {\n            prefs.ttsOn = !prefs.ttsOn;\n            savePrefs();\n            applyTTSState();\n            if (!prefs.ttsOn && 'speechSynthesis' in window) {\n                window.speechSynthesis.cancel();\n            }\n            showToast(prefs.ttsOn ? '🔊 已开启自动朗读' : '🔇 已关闭自动朗读（点击仅高亮，方便老师带读）');\n        }\n\n        function applyTTSState() {\n            const btn = document.getElementById('btnTTS');\n            btn.textContent = prefs.ttsOn ? '🔊 朗读: ON' : '🔇 朗读: OFF';\n            btn.className = prefs.ttsOn\n                ? 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-[#fce4ec] border-[#f48fb1] text-[#b85c73]'\n                : 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-[#f3ece0] border-[#dfd3be] text-[#6f6660]';\n        }\n\n        function toggleBigScreen() {\n            prefs.bigScreen = !prefs.bigScreen;\n            savePrefs();\n            applyBigScreenState();\n            showToast(prefs.bigScreen ? '🖥️ 已开启大屏模式' : '已退出大屏模式');\n        }\n\n        function applyBigScreenState() {\n            document.body.classList.toggle('big-screen', !!prefs.bigScreen);\n            const btn = document.getElementById('btnBigScreen');\n            if (!btn) return;\n            btn.className = prefs.bigScreen\n                ? 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-[#fff8e1] border-[#ffe082] text-[#b28704] shadow-sm'\n                : 'px-2.5 py-1.5 rounded-xl border text-xs font-extrabold transition bg-white border-[#dfd3be] text-[#5a5049] hover:bg-[#fff8e1]';\n        }\n\n        function setSectionView(view) {\n            prefs.currentView = view;\n            savePrefs();\n            applySectionView();\n        }\n\n        function applySectionView() {\n            const view = prefs.currentView || 'examples';\n            const secEx = document.getElementById('sectionExamples');\n            const secTwo = document.getElementById('sectionTwo');\n            const secThree = document.getElementById('sectionThree');\n            const secCharts = document.getElementById('sectionCharts');\n\n            if (secEx) secEx.classList.toggle('hidden', view !== 'examples');\n            if (secTwo) secTwo.classList.toggle('hidden', view !== 'two');\n            if (secThree) secThree.classList.toggle('hidden', view !== 'three');\n            if (secCharts) secCharts.classList.toggle('hidden', view !== 'charts');\n\n            document.querySelectorAll('.section-tab-btn').forEach(btn => {\n                btn.classList.toggle('is-active', btn.dataset.view === view);\n            });\n        }\n\n        // Helper: Split a final string into [medial, restFinal] ONLY for true three-part syllables\n        // True three-part syllables: medial is i, u, or ü followed by a, o, e, an, ang, ao, ai, ong, etc.\n        function splitFinalForBlending(init, finalStr) {\n            const plain = finalStr\n                .replace(/[āáǎà]/g, 'a')\n                .replace(/[ōóǒò]/g, 'o')\n                .replace(/[ēéěè]/g, 'e')\n                .replace(/[īíǐì]/g, 'i')\n                .replace(/[ūúǔù]/g, 'u')\n                .replace(/[ǖǘǚǜ]/g, 'ü');\n\n            // Two-part finals that start with i/u/ü (NOT three-part)\n            const twoPartExact = new Set(['i', 'u', 'ü', 'ia', 'ie', 'in', 'iu', 'ing', 'ua', 'uo', 'ue', 'ui', 'un', 'üe', 'ün']);\n            if (init === 'y' || init === 'w' || twoPartExact.has(plain)) {\n                return { isThree: false, medial: '', rest: finalStr };\n            }\n\n            // Explicit three-part patterns: (i|u|ü) + (a|o|an|ang|ao|ai|ong)\n            const match = plain.match(/^([iuü])(a|o|an|ang|ao|ai|ong)$/);\n            if (match) {\n                const medial = finalStr[0];\n                const rest = finalStr.slice(1);\n                return { isThree: true, medial, rest };\n            }\n\n            return { isThree: false, medial: '', rest: finalStr };\n        }\n\n        // Focus Modal State & Functions\n        let currentModalRow = null;\n        function openFocusModal(init, row) {\n            currentModalRow = { init, row };\n            const zhClass = prefs.script === 'sc' ? 'font-zh-sc' : 'font-zh-tc';\n            const wordText = prefs.script === 'sc' ? row.sc : row.tc;\n            const split = splitFinalForBlending(init, row.f);\n\n            document.getElementById('modalEmoji').textContent = row.emoji || '✨';\n            document.getElementById('modalInit').textContent = init;\n            const medialWrap = document.getElementById('modalMedialWrap');\n            if (split.isThree) {\n                document.getElementById('modalMedial').textContent = split.medial;\n                medialWrap.classList.remove('hidden');\n                document.getElementById('modalFinal').textContent = split.rest;\n            } else {\n                medialWrap.classList.add('hidden');\n                document.getElementById('modalFinal').textContent = row.f;\n            }\n            document.getElementById('modalSyl').textContent = row.syl;\n            document.getElementById('modalWordPy').textContent = row.py;\n            const zhEl = document.getElementById('modalWordZh');\n            zhEl.textContent = wordText;\n            zhEl.className = `${zhClass} text-6xl sm:text-7xl font-bold text-[#3b3532] tracking-wider mb-2`;\n            document.getElementById('modalWordEn').textContent = row.en;\n\n            document.getElementById('focusModal').classList.remove('hidden');\n            // Auto speak word if TTS is ON\n            if (prefs.ttsOn) {\n                speakText(row.sc);\n            }\n        }\n\n        function speakFocusModal() {\n            if (!currentModalRow) return;\n            speakText(currentModalRow.row.sc, null, true);\n        }\n\n        function closeFocusModal(e) {\n            if (e && e.target.id !== 'focusModal') return;\n            document.getElementById('focusModal').classList.add('hidden');\n        }\n\n        function setSpeed(spd) {\n            prefs.speed = spd;\n            savePrefs();\n            document.querySelectorAll('.speed-btn').forEach(b => {\n                const act = Number(b.dataset.speed) === spd;\n                b.className = act\n                    ? 'speed-btn px-2 py-1 rounded-lg transition bg-white text-[#b85c73] shadow-sm'\n                    : 'speed-btn px-2 py-1 rounded-lg transition text-[#6f6660] hover:text-[#3b3532]';\n            });\n            showToast(`Speech speed: ${spd}x`);\n        }\n\n        function speakHeroInitial() {\n            const data = PINYIN_DATA[prefs.currentInitial];\n            if (!data) return;\n            const btn = document.getElementById('heroInitialBtn');\n            btn.classList.add('is-speaking');\n            speakText(data.speak, () => btn.classList.remove('is-speaking'));\n            setTimeout(() => btn.classList.remove('is-speaking'), 700);\n        }\n\n        function stepInitial(delta) {\n            const idx = INITIALS_ORDER.indexOf(prefs.currentInitial);\n            const nextIdx = idx + delta;\n            if (nextIdx >= 0 && nextIdx < INITIALS_ORDER.length) {\n                selectInitial(INITIALS_ORDER[nextIdx]);\n                window.scrollTo({ top: 0, behavior: 'smooth' });\n            }\n        }\n\n        function selectInitial(init) {\n            prefs.currentInitial = init;\n            savePrefs();\n            updateInitialsBarActive();\n            renderWorkbookPage(init);\n        }\n\n        function renderInitialsBar() {\n            const bar = document.getElementById('initialsBar');\n            bar.innerHTML = '';\n            INITIALS_ORDER.forEach((init) => {\n                const btn = document.createElement('button');\n                btn.dataset.init = init;\n                btn.className = 'init-pill font-pinyin shrink-0 min-w-[38px] h-8 px-2.5 rounded-xl text-sm font-extrabold border transition';\n                btn.textContent = init;\n                btn.onclick = () => selectInitial(init);\n                bar.appendChild(btn);\n            });\n            updateInitialsBarActive();\n        }\n\n        function updateInitialsBarActive() {\n            document.querySelectorAll('.init-pill').forEach(btn => {\n                const isAct = btn.dataset.init === prefs.currentInitial;\n                btn.className = isAct\n                    ? 'init-pill font-pinyin shrink-0 min-w-[38px] h-8 px-2.5 rounded-xl text-sm font-extrabold border-2 transition bg-[#f2d5da] border-[#d98fa1] text-[#3b3532] shadow-sm'\n                    : 'init-pill font-pinyin shrink-0 min-w-[38px] h-8 px-2.5 rounded-xl text-sm font-extrabold border transition bg-white border-[#e5dac8] text-[#6f6660] hover:bg-[#faf3e8]';\n                if (isAct) {\n                    btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });\n                }\n            });\n        }\n\n        // =========================================================================\n        // 5. RENDER WORKBOOK PAGE (SECTION 1 & SECTION 2)\n        // =========================================================================\n        const STRIPE_COLORS = ['stripe-pink', 'stripe-blue', 'stripe-yellow'];\n\n        function renderWorkbookPage(init) {\n            const data = PINYIN_DATA[init];\n            const idx = INITIALS_ORDER.indexOf(init);\n            const zhClass = prefs.script === 'sc' ? 'font-zh-sc' : 'font-zh-tc';\n\n            // Update Hero & Page Indicators\n            document.getElementById('heroInitialText').textContent = init;\n            document.getElementById('heroEnCueText').textContent = data.enCue;\n            document.getElementById('pageIndicator').textContent = `Page ${idx + 1} / 23`;\n            document.getElementById('footerPageNum').textContent = idx + 1;\n            document.getElementById('footerInitLabel').textContent = init;\n            document.getElementById('twoPartInitBox').textContent = init;\n            document.getElementById('threePartInitBox').textContent = init;\n\n            document.getElementById('prevBtn').disabled = idx === 0;\n            document.getElementById('nextBtn').disabled = idx === INITIALS_ORDER.length - 1;\n\n            // Animate page refresh\n            const page = document.getElementById('workbookPage');\n            page.classList.remove('animate-page');\n            void page.offsetWidth;\n            page.classList.add('animate-page');\n\n            // -------------------------------------------------\n            // Section 1: Illustrated Blending Rows (Page 3)\n            // -------------------------------------------------\n            const exContainer = document.getElementById('examplesContainer');\n            exContainer.innerHTML = '';\n\n            data.examples.forEach((row, i) => {\n                const stripe = STRIPE_COLORS[i % 3];\n                const wordText = prefs.script === 'sc' ? row.sc : row.tc;\n                const split = splitFinalForBlending(init, row.f);\n\n                const rowEl = document.createElement('div');\n                rowEl.className = 'example-row-wrap flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4';\n\n                // Left formula strip: [init] - [final] -> [syl] OR [init] - [medial] - [final] -> [syl]\n                const formulaWrap = document.createElement('div');\n                formulaWrap.className = 'flex-1 flex items-center gap-1.5 sm:gap-2.5';\n\n                const bInit = document.createElement('button');\n                bInit.className = `part-box ${stripe} flex-1 max-w-[96px] h-14 sm:h-16 rounded-2xl flex items-center justify-center font-pinyin text-2xl sm:text-3xl font-extrabold text-[#3b3532] cursor-pointer`;\n                bInit.textContent = init;\n                bInit.onclick = () => speakSyllable(init, bInit);\n\n                const dash = document.createElement('span');\n                dash.className = 'text-[#9e948d] font-black text-lg select-none';\n                dash.textContent = '—';\n\n                formulaWrap.append(bInit, dash);\n\n                const seqParts = [{ text: data.speak, el: bInit }];\n\n                if (split.isThree) {\n                    const bMedial = document.createElement('button');\n                    bMedial.className = `part-box ${stripe} flex-1 max-w-[82px] h-14 sm:h-16 rounded-2xl flex items-center justify-center font-pinyin text-2xl sm:text-3xl font-extrabold text-[#3b3532] cursor-pointer`;\n                    bMedial.textContent = split.medial;\n                    bMedial.onclick = () => speakSyllable(split.medial, bMedial);\n\n                    const dash2 = document.createElement('span');\n                    dash2.className = 'text-[#9e948d] font-black text-lg select-none';\n                    dash2.textContent = '—';\n\n                    formulaWrap.append(bMedial, dash2);\n                    seqParts.push({ text: split.medial, el: bMedial });\n                }\n\n                const bFinal = document.createElement('button');\n                bFinal.className = `part-box ${stripe} flex-1 max-w-[104px] h-14 sm:h-16 rounded-2xl flex items-center justify-center font-pinyin text-2xl sm:text-3xl font-extrabold text-[#3b3532] cursor-pointer`;\n                bFinal.textContent = split.isThree ? split.rest : row.f;\n                bFinal.onclick = () => speakSyllable(bFinal.textContent, bFinal);\n                seqParts.push({ text: getSpeakTextForToken(bFinal.textContent), el: bFinal });\n\n                const arrow = document.createElement('span');\n                arrow.className = 'text-[#9e948d] font-black text-lg select-none';\n                arrow.textContent = '→';\n\n                const bSyl = document.createElement('button');\n                bSyl.className = `part-box part-box-syl ${stripe} flex-[1.4] max-w-[150px] h-14 sm:h-16 rounded-2xl flex items-center justify-center font-pinyin text-3xl sm:text-4xl font-black text-[#3b3532] cursor-pointer`;\n                bSyl.textContent = row.syl;\n                bSyl.onclick = () => speakSyllable(row.syl, bSyl);\n                seqParts.push({ text: SINGLE_SPEAK_MAP[row.syl] || row.syl, el: bSyl });\n\n                formulaWrap.append(bFinal, arrow, bSyl);\n\n                // Right Emoji + Word + Pinyin + Meaning + Play Row + Focus Modal (放大镜)\n                const wordWrap = document.createElement('div');\n                wordWrap.className = 'word-card-box flex items-center justify-between sm:justify-end gap-2.5 sm:gap-3 sm:min-w-[295px]';\n\n                const emojiBadge = document.createElement('button');\n                emojiBadge.className = 'example-emoji text-3xl sm:text-4xl leading-none select-none hover:scale-110 transition active:scale-95 shrink-0 cursor-pointer';\n                emojiBadge.title = 'Zoom In';\n                emojiBadge.textContent = row.emoji || '✨';\n                emojiBadge.onclick = () => openFocusModal(init, row);\n\n                const wordBtn = document.createElement('button');\n                wordBtn.className = 'text-left sm:text-center group rounded-xl px-2 py-1 hover:bg-[#f7efe2] transition cursor-pointer flex-1 sm:flex-none';\n                wordBtn.innerHTML = `\n                    <div class=\"flex items-center sm:justify-center gap-1.5 mb-0.5\">\n                        <span class=\"example-pinyin font-pinyin text-xs sm:text-[13px] font-bold text-[#5a5049] leading-tight\">${row.py}</span>\n                    </div>\n                    <div class=\"example-hanzi ${zhClass} text-2xl sm:text-[28px] font-bold text-[#3b3532] leading-tight group-hover:text-[#b85c73] transition\">${wordText}</div>\n                    <div class=\"en-hint text-[11px] font-semibold text-[#7d7269] mt-0.5\">${row.en}</div>\n                `;\n                wordBtn.onclick = () => {\n                    document.querySelectorAll('.is-speaking').forEach(el => el.classList.remove('is-speaking'));\n                    wordBtn.classList.add('is-speaking');\n                    speakText(row.sc, () => wordBtn.classList.remove('is-speaking'));\n                    setTimeout(() => wordBtn.classList.remove('is-speaking'), 1000);\n                };\n\n                const actionsWrap = document.createElement('div');\n                actionsWrap.className = 'flex items-center gap-1.5 shrink-0';\n\n                const zoomBtn = document.createElement('button');\n                zoomBtn.title = 'Focus Card';\n                zoomBtn.className = 'w-9 h-9 rounded-full bg-white border border-[#e3d7c3] hover:border-[#81d4fa] hover:bg-[#e1f5fe] flex items-center justify-center text-sm shadow-sm transition active:scale-95';\n                zoomBtn.textContent = '🔍';\n                zoomBtn.onclick = () => openFocusModal(init, row);\n\n                const playRowBtn = document.createElement('button');\n                playRowBtn.title = 'Play Row';\n                playRowBtn.className = 'w-9 h-9 rounded-full bg-white border border-[#e3d7c3] hover:border-[#f48fb1] hover:bg-[#fce4ec] flex items-center justify-center text-[#b85c73] shadow-sm transition active:scale-95';\n                playRowBtn.innerHTML = `<svg class=\"w-4 h-4\" fill=\"currentColor\" viewBox=\"0 0 24 24\"><path d=\"M8 5v14l11-7z\"/></svg>`;\n                playRowBtn.onclick = () => {\n                    playSequence([\n                        ...seqParts,\n                        { text: row.sc, el: wordBtn }\n                    ]);\n                };\n\n                actionsWrap.append(zoomBtn, playRowBtn);\n                wordWrap.append(emojiBadge, wordBtn, actionsWrap);\n                rowEl.append(formulaWrap, wordWrap);\n                exContainer.appendChild(rowEl);\n            });\n\n            // -------------------------------------------------\n            // Section 2A: Two-Part Blending Table (5-Col Tone Aligned)\n            // -------------------------------------------------\n            const twoContainer = document.getElementById('twoPartRows');\n            twoContainer.innerHTML = '';\n\n            // Tone slot helper: 0=1st, 1=2nd, 2=3rd, 3=4th, 4=neutral\n            const getToneSlot = (syl) => {\n                if (/[āōēīūǖ]/.test(syl)) return 0;\n                if (/[áóéíúǘ]/.test(syl)) return 1;\n                if (/[ǎǒěǐǔǚ]/.test(syl)) return 2;\n                if (/[àòèìùǜ]/.test(syl)) return 3;\n                return 4;\n            };\n\n            // Add 5-column tone header bar\n            const twoHeader = document.createElement('div');\n            twoHeader.className = 'hidden sm:flex items-center gap-2 sm:gap-4 px-4 pb-1 text-xs font-extrabold text-[#8f8277]';\n            twoHeader.innerHTML = `\n                <div class=\"w-16 sm:w-24 shrink-0 text-center\">Final</div>\n                <div class=\"flex-1 tone-grid-5 text-center\">\n                    <span>1st ā</span><span>2nd á</span><span>3rd ǎ</span><span>4th à</span><span>Neutral a</span>\n                </div>\n                <div class=\"w-10 shrink-0\"></div>\n            `;\n            twoContainer.appendChild(twoHeader);\n\n            data.two.forEach(([finalLabel, sylStr], i) => {\n                const stripe = STRIPE_COLORS[i % 3];\n                const syllables = sylStr.trim().split(/\\s+/);\n                const slots = [null, null, null, null, null];\n                syllables.forEach(syl => { slots[getToneSlot(syl)] = syl; });\n\n                const row = document.createElement('div');\n                row.className = `${stripe} rounded-2xl flex items-center gap-2 sm:gap-4 px-4 py-2.5 sm:py-3`;\n\n                const fCell = document.createElement('div');\n                fCell.className = 'font-pinyin w-16 sm:w-24 shrink-0 text-center font-extrabold text-lg sm:text-2xl text-[#3b3532] border-r-2 border-white/60 pr-2';\n                fCell.textContent = finalLabel;\n\n                const sCell = document.createElement('div');\n                sCell.className = 'flex-1 tone-grid-5 pl-1';\n\n                const seqItems = [];\n                slots.forEach(syl => {\n                    if (!syl) {\n                        const empty = document.createElement('div');\n                        empty.className = 'tone-slot-empty hidden sm:block';\n                        sCell.appendChild(empty);\n                        return;\n                    }\n                    const sBtn = document.createElement('button');\n                    sBtn.className = 'syllable-btn font-pinyin w-full px-2 py-1 rounded-xl text-2xl sm:text-3xl font-bold text-[#3b3532] cursor-pointer';\n                    sBtn.textContent = syl;\n                    sBtn.onclick = () => speakSyllable(syl, sBtn);\n                    sCell.appendChild(sBtn);\n                    seqItems.push({ text: SINGLE_SPEAK_MAP[syl] || syl, el: sBtn });\n                });\n\n                const rowSpeaker = document.createElement('button');\n                rowSpeaker.title = 'Read Row';\n                rowSpeaker.className = 'w-10 h-10 shrink-0 rounded-full bg-white/75 hover:bg-white text-[#5a5049] hover:text-[#b85c73] flex items-center justify-center shadow-sm transition active:scale-95';\n                rowSpeaker.innerHTML = `<svg class=\"w-5 h-5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" viewBox=\"0 0 24 24\"><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z\"/></svg>`;\n                rowSpeaker.onclick = () => playSequence(seqItems);\n\n                row.append(fCell, sCell, rowSpeaker);\n                twoContainer.appendChild(row);\n            });\n\n            // -------------------------------------------------\n            // Section 2B: Three-Part Blending Table (5-Col Tone Aligned)\n            // -------------------------------------------------\n            const threeContainer = document.getElementById('threePartRows');\n            const threeLeftBox = document.getElementById('threePartLeftBox');\n            threeContainer.innerHTML = '';\n\n            if (!data.three || data.three.length === 0) {\n                threeLeftBox.classList.add('sm:hidden');\n                threeContainer.innerHTML = `\n                    <div class=\"rounded-2xl bg-[#f7f2e8] border border-dashed border-[#dfd2bc] px-4 py-8 text-center text-base font-bold text-[#7d7269]\">\n                        No common three-part syllables with \"${init}\"\n                    </div>\n                `;\n            } else {\n                threeLeftBox.classList.remove('sm:hidden');\n\n                const threeHeader = document.createElement('div');\n                threeHeader.className = 'hidden sm:flex items-center gap-2 sm:gap-4 px-4 pb-1 text-xs font-extrabold text-[#8f8277]';\n                threeHeader.innerHTML = `\n                    <div class=\"w-10 sm:w-14 shrink-0 text-center\">Medial</div>\n                    <div class=\"w-14 sm:w-20 shrink-0 text-center\">Final</div>\n                    <div class=\"flex-1 tone-grid-5 text-center\">\n                        <span>1st ā</span><span>2nd á</span><span>3rd ǎ</span><span>4th à</span><span>Neutral a</span>\n                    </div>\n                    <div class=\"w-10 shrink-0\"></div>\n                `;\n                threeContainer.appendChild(threeHeader);\n\n                data.three.forEach(([medial, finalPart, sylStr], i) => {\n                    const stripe = STRIPE_COLORS[i % 3];\n                    const syllables = sylStr.trim().split(/\\s+/);\n                    const slots = [null, null, null, null, null];\n                    syllables.forEach(syl => { slots[getToneSlot(syl)] = syl; });\n\n                    const row = document.createElement('div');\n                    row.className = `${stripe} rounded-2xl flex items-center gap-2 sm:gap-4 px-4 py-2.5 sm:py-3`;\n\n                    const mCell = document.createElement('div');\n                    mCell.className = 'font-pinyin w-10 sm:w-14 shrink-0 text-center font-extrabold text-lg sm:text-2xl text-[#3b3532] border-r-2 border-white/60 pr-1';\n                    mCell.textContent = medial;\n\n                    const fCell = document.createElement('div');\n                    fCell.className = 'font-pinyin w-14 sm:w-20 shrink-0 text-center font-extrabold text-lg sm:text-2xl text-[#3b3532] border-r-2 border-white/60 pr-1';\n                    fCell.textContent = finalPart;\n\n                    const sCell = document.createElement('div');\n                    sCell.className = 'flex-1 tone-grid-5 pl-1';\n\n                    const seqItems = [];\n                    slots.forEach(syl => {\n                        if (!syl) {\n                            const empty = document.createElement('div');\n                            empty.className = 'tone-slot-empty hidden sm:block';\n                            sCell.appendChild(empty);\n                            return;\n                        }\n                        const sBtn = document.createElement('button');\n                        sBtn.className = 'syllable-btn font-pinyin w-full px-2 py-1 rounded-xl text-2xl sm:text-3xl font-bold text-[#3b3532] cursor-pointer';\n                        sBtn.textContent = syl;\n                        sBtn.onclick = () => speakSyllable(syl, sBtn);\n                        sCell.appendChild(sBtn);\n                        seqItems.push({ text: SINGLE_SPEAK_MAP[syl] || syl, el: sBtn });\n                    });\n\n                    const rowSpeaker = document.createElement('button');\n                    rowSpeaker.title = 'Read Row';\n                    rowSpeaker.className = 'w-10 h-10 shrink-0 rounded-full bg-white/75 hover:bg-white text-[#5a5049] hover:text-[#b85c73] flex items-center justify-center shadow-sm transition active:scale-95';\n                    rowSpeaker.innerHTML = `<svg class=\"w-5 h-5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.4\" viewBox=\"0 0 24 24\"><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z\"/></svg>`;\n                    rowSpeaker.onclick = () => playSequence(seqItems);\n\n                    row.append(mCell, fCell, sCell, rowSpeaker);\n                    threeContainer.appendChild(row);\n                });\n            }\n        }\n\n        // =========================================================================\n        // 5B. RENDER MASTER CHARTS (ALL 23 INITIALS + ALL 24 FINALS)\n        // =========================================================================\n        const FINALS_CHART_GROUPS = [\n            {\n                title: 'Simple Finals (6)',\n                stripe: 'stripe-pink',\n                items: [\n                    ['a', '啊'], ['o', '喔'], ['e', '鹅'], ['i', '衣'], ['u', '乌'], ['ü', '迂']\n                ]\n            },\n            {\n                title: 'Compound Finals (9)',\n                stripe: 'stripe-blue',\n                items: [\n                    ['ai', '哀'], ['ei', '诶'], ['ui', '威'], ['ao', '熬'], ['ou', '欧'],\n                    ['iu', '优'], ['ie', '耶'], ['üe', '约'], ['er', '儿']\n                ]\n            },\n            {\n                title: 'Front Nasal (5)',\n                stripe: 'stripe-yellow',\n                items: [\n                    ['an', '安'], ['en', '恩'], ['in', '因'], ['un', '温'], ['ün', '晕']\n                ]\n            },\n            {\n                title: 'Back Nasal (4)',\n                stripe: 'stripe-pink',\n                items: [\n                    ['ang', '昂'], ['eng', '鞥'], ['ing', '英'], ['ong', '翁']\n                ]\n            }\n        ];\n\n        function renderMasterCharts() {\n            const initGrid = document.getElementById('chartInitialsGrid');\n            if (initGrid) {\n                initGrid.innerHTML = '';\n                INITIALS_ORDER.forEach((init, i) => {\n                    const stripe = STRIPE_COLORS[i % 3];\n                    const data = PINYIN_DATA[init];\n                    const card = document.createElement('div');\n                    card.className = `${stripe} rounded-2xl p-2 flex flex-col items-center justify-center gap-1 shadow-sm`;\n\n                    const speakBtn = document.createElement('button');\n                    speakBtn.className = 'syllable-btn font-pinyin w-full rounded-xl text-2xl sm:text-3xl font-black text-[#3b3532] cursor-pointer';\n                    speakBtn.textContent = init;\n                    speakBtn.title = `Speak \"${init}\"`;\n                    speakBtn.onclick = () => {\n                        document.querySelectorAll('.is-speaking').forEach(el => el.classList.remove('is-speaking'));\n                        speakBtn.classList.add('is-speaking');\n                        speakText(data.speak, () => speakBtn.classList.remove('is-speaking'));\n                        setTimeout(() => speakBtn.classList.remove('is-speaking'), 700);\n                    };\n\n                    const openBtn = document.createElement('button');\n                    openBtn.className = 'text-[10px] font-extrabold text-[#6f6660] hover:text-[#b85c73] bg-white/70 hover:bg-white px-2 py-0.5 rounded-full transition';\n                    openBtn.textContent = 'Practice →';\n                    openBtn.onclick = () => {\n                        selectInitial(init);\n                        setSectionView('examples');\n                        window.scrollTo({ top: 0, behavior: 'smooth' });\n                    };\n\n                    card.append(speakBtn, openBtn);\n                    initGrid.appendChild(card);\n                });\n            }\n\n            const finContainer = document.getElementById('chartFinalsContainer');\n            if (finContainer) {\n                finContainer.innerHTML = '';\n                FINALS_CHART_GROUPS.forEach(group => {\n                    const block = document.createElement('div');\n                    block.innerHTML = `<h3 class=\"text-xs sm:text-sm font-extrabold text-[#6f6660] uppercase tracking-wider mb-2\">${group.title}</h3>`;\n\n                    const grid = document.createElement('div');\n                    grid.className = 'grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2.5';\n\n                    group.items.forEach(([fin, speakChar]) => {\n                        const btn = document.createElement('button');\n                        btn.className = `syllable-btn ${group.stripe} font-pinyin rounded-2xl py-2.5 px-3 text-2xl sm:text-3xl font-black text-[#3b3532] shadow-sm cursor-pointer`;\n                        btn.textContent = fin;\n                        btn.title = `Speak \"${fin}\"`;\n                        btn.onclick = () => {\n                            document.querySelectorAll('.is-speaking').forEach(el => el.classList.remove('is-speaking'));\n                            btn.classList.add('is-speaking');\n                            speakText(speakChar, () => btn.classList.remove('is-speaking'));\n                            setTimeout(() => btn.classList.remove('is-speaking'), 700);\n                        };\n                        grid.appendChild(btn);\n                    });\n\n                    block.appendChild(grid);\n                    finContainer.appendChild(block);\n                });\n            }\n        }\n\n        // =========================================================================\n        // 6. INITIALIZE APP\n        // =========================================================================\n        window.addEventListener('DOMContentLoaded', () => {\n            initMandarinVoice();\n            renderInitialsBar();\n            renderMasterCharts();\n            // Apply saved preferences\n            document.getElementById('btnSC').className = prefs.script === 'sc'\n                ? 'px-2.5 py-1 rounded-lg transition bg-white text-[#3b3532] shadow-sm'\n                : 'px-2.5 py-1 rounded-lg transition text-[#6f6660] hover:text-[#3b3532]';\n            document.getElementById('btnTC').className = prefs.script === 'tc'\n                ? 'px-2.5 py-1 rounded-lg transition bg-white text-[#3b3532] shadow-sm'\n                : 'px-2.5 py-1 rounded-lg transition text-[#6f6660] hover:text-[#3b3532]';\n            applyENState();\n            applyTTSState();\n            applyBigScreenState();\n            applySectionView();\n            document.querySelectorAll('.speed-btn').forEach(b => {\n                const act = Number(b.dataset.speed) === prefs.speed;\n                b.className = act\n                    ? 'speed-btn px-2 py-1 rounded-lg transition bg-white text-[#b85c73] shadow-sm'\n                    : 'speed-btn px-2 py-1 rounded-lg transition text-[#6f6660] hover:text-[#3b3532]';\n            });\n            renderWorkbookPage(prefs.currentInitial);\n        });\n    <\/script>\n</body>\n</html>";
+    function renderPinyinModule() {
+      if (pinyinLoaded) return;
+      const frame = document.getElementById('pinyinFrame');
+      if (frame) {
+        frame.srcdoc = PINYIN_SRCDOC;
+        pinyinLoaded = true;
+      }
+    }
+
+    // =========================================================
+    // 5. PREP CENTER (備課中心)
+    // =========================================================
+    function handlePrepFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        document.getElementById('prepInput').value = ev.target.result;
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    function generateFromPrep() {
+      const raw = document.getElementById('prepInput').value.trim();
+      const status = document.getElementById('prepStatus');
+      if (!raw) { status.textContent = '請先貼上內容或上傳檔案'; return; }
+
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed.vocab) {
+          DATA = parsed;
+          localStorage.setItem('hk_chi_data_v1', JSON.stringify(DATA));
+          document.getElementById('prepJsonPreview').textContent = JSON.stringify(DATA, null, 2);
+          status.textContent = '✅ 已成功匯入 JSON 題庫！';
+          return;
+        }
+      } catch (_) {}
+
+      const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const newVocab = [];
+      lines.forEach(line => {
+        const parts = line.split(/[\s,|，-]+/).filter(Boolean);
+        const word = parts[0];
+        if (word && word.length <= 6) {
+          newVocab.push({ tc: word, sc: word, py: parts[1] || '', en: parts.slice(2).join(' ') || '', def_tc: line, def_sc: line });
+        }
+      });
+      if (newVocab.length > 0) DATA.vocab = newVocab;
+      localStorage.setItem('hk_chi_data_v1', JSON.stringify(DATA));
+      document.getElementById('prepJsonPreview').textContent = JSON.stringify(DATA, null, 2);
+      status.textContent = `✅ 已更新 ${newVocab.length} 條詞語並儲存！`;
+    }
+
+    function downloadLessonJson() {
+      const blob = new Blob([JSON.stringify(DATA, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'lesson.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      const st = document.getElementById('prepStatus');
+      if (st) st.textContent = '✅ 已下載 lesson.json，上傳到倉庫 data/lesson.json 即可更新線上題庫';
+    }
+
+    function restoreDefaults() {
+      DATA = JSON.parse(JSON.stringify(DEFAULT_DATA));
+      localStorage.removeItem('hk_chi_data_v1');
+      document.getElementById('prepJsonPreview').textContent = JSON.stringify(DATA, null, 2);
+      document.getElementById('prepStatus').textContent = '↺ 已還原《三隻小豬》預設題庫';
+    }
+
+    // =========================================================
+    // 6. WHITEBOARD PEN & LASER POINTER
+    // =========================================================
+    const canvas = document.getElementById('drawCanvas');
+    const ctx = canvas.getContext('2d');
+    const laser = document.getElementById('laserDot');
+    let wbTool = 'none', drawing = false;
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function setTool(t) {
+      wbTool = t;
+      canvas.classList.toggle('active', t === 'pen' || t === 'eraser');
+      laser.style.display = 'none';
+      document.querySelectorAll('.wb-btn').forEach(b => b.className = 'wb-btn px-2.5 py-1 rounded-full text-xs font-black text-[#352f2b] hover:bg-[#f3ece0]');
+      const active = document.getElementById('tool' + t.charAt(0).toUpperCase() + t.slice(1));
+      if (active) active.className = 'wb-btn px-2.5 py-1 rounded-full text-xs font-black bg-[#352f2b] text-white';
+    }
+    function clearCanvas() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
+
+    canvas.addEventListener('pointerdown', e => {
+      if (wbTool !== 'pen' && wbTool !== 'eraser') return;
+      drawing = true;
+      ctx.beginPath();
+      ctx.moveTo(e.clientX, e.clientY);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (wbTool === 'laser') {
+        laser.style.display = 'block';
+        laser.style.left = e.clientX + 'px';
+        laser.style.top = e.clientY + 'px';
+        return;
+      }
+      if (!drawing) return;
+      ctx.lineCap = 'round';
+      if (wbTool === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.lineWidth = 28;
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = document.getElementById('penColor').value;
+        ctx.lineWidth = 4;
+      }
+      ctx.lineTo(e.clientX, e.clientY);
+      ctx.stroke();
+    });
+    window.addEventListener('pointerup', () => { drawing = false; });
+    window.addEventListener('pointermove', e => {
+      if (wbTool === 'laser') {
+        laser.style.display = 'block';
+        laser.style.left = e.clientX + 'px';
+        laser.style.top = e.clientY + 'px';
+      }
+    });
+
+    let activePunctSlot = 0;
+    function selectPunctSlot(idx) {
+      activePunctSlot = idx;
+      document.querySelectorAll('.punct-slot').forEach(el => {
+        el.classList.toggle('active', Number(el.dataset.slot) === idx);
+      });
+    }
+    function insertPunct(ch) {
+      const el = document.querySelector(`.punct-slot[data-slot="${activePunctSlot}"]`);
+      if (!el) return;
+      el.textContent = ch;
+      const slots = Array.from(document.querySelectorAll('.punct-slot'));
+      const pos = slots.indexOf(el);
+      if (pos >= 0 && pos < slots.length - 1) selectPunctSlot(pos + 1);
+    }
+    function clearPunctSlots() {
+      document.querySelectorAll('.punct-slot').forEach(el => {
+        el.textContent = '　';
+        el.style.borderColor = '';
+        el.style.background = '';
+        el.style.color = '';
+      });
+      const fb = document.getElementById('punctFeedback');
+      if (fb) fb.textContent = '';
+      selectPunctSlot(0);
+    }
+    function checkPunctSlots() {
+      const slots = Array.from(document.querySelectorAll('.punct-slot'));
+      if (!slots.length) return;
+      let right = 0;
+      slots.forEach(el => {
+        const exp = el.dataset.expected;
+        const val = el.textContent.trim();
+        if (val === exp) {
+          right++;
+          el.style.borderColor = '#2e7d32';
+          el.style.background = '#e8f5e9';
+          el.style.color = '#2e7d32';
+        } else {
+          el.style.borderColor = '#c62828';
+          el.style.background = '#ffebee';
+          el.style.color = '#c62828';
+        }
+      });
+      const fb = document.getElementById('punctFeedback');
+      if (fb) fb.textContent = `${right} / ${slots.length} 正確`;
+    }
+    function toggleWbDock() {
+      document.getElementById('wbDock')?.classList.toggle('collapsed');
+    }
+    // =========================================================
+    // 7. PICTURE BOOK READER & TEACHER MAPPING (繪本部分)
+    // =========================================================
+    let bookPages = []; // { name, url }
+    let bookIndex = 0;
+
+    function handleBookImages(e) {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      const readers = files.map(file => new Promise(resolve => {
+        const r = new FileReader();
+        r.onload = ev => resolve({ name: file.name, url: ev.target.result });
+        r.readAsDataURL(file);
+      }));
+      Promise.all(readers).then(items => {
+        bookPages = bookPages.concat(items);
+        if (bookIndex >= bookPages.length) bookIndex = 0;
+        renderBookReader();
+      });
+      e.target.value = '';
+    }
+
+    function clearBookPages() {
+      bookPages = [];
+      bookIndex = 0;
+      renderBookReader();
+    }
+
+    function stepBookPage(delta) {
+      if (!bookPages.length) return;
+      bookIndex = (bookIndex + delta + bookPages.length) % bookPages.length;
+      renderBookReader();
+    }
+
+    function renderBookReader() {
+      const info = document.getElementById('bookPageInfo');
+      const strip = document.getElementById('bookThumbStrip');
+      const img = document.getElementById('bookActiveImg');
+      const empty = document.getElementById('bookEmptyState');
+      if (!info || !strip || !img || !empty) return;
+
+      if (!bookPages.length) {
+        info.textContent = '0 / 0 頁';
+        strip.innerHTML = '';
+        img.classList.add('hidden');
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      const cur = bookPages[bookIndex];
+      info.textContent = `${bookIndex + 1} / ${bookPages.length} 頁`;
+      img.src = cur.url;
+      img.classList.remove('hidden');
+      empty.classList.add('hidden');
+
+      strip.innerHTML = bookPages.map((p, i) => `
+        <button type="button" onclick="bookIndex=${i};renderBookReader();" class="shrink-0 rounded-xl overflow-hidden border-2 transition ${i === bookIndex ? 'border-[#283593] scale-105' : 'border-[#e3d8c6] opacity-75 hover:opacity-100'}">
+          <img src="${p.url}" alt="第${i+1}頁" class="w-16 h-12 object-cover bg-white" />
+        </button>
+      `).join('');
+    }
+
+    function setBookMode(mode) {
+      const readPanel = document.getElementById('bookReadPanel');
+      const mapPanel = document.getElementById('bookMapPanel');
+      const btnRead = document.getElementById('btnBookRead');
+      const btnMap = document.getElementById('btnBookMap');
+      if (!readPanel || !mapPanel || !btnRead || !btnMap) return;
+
+      const isRead = mode === 'read';
+      readPanel.classList.toggle('hidden', !isRead);
+      mapPanel.classList.toggle('hidden', isRead);
+      btnRead.className = isRead
+        ? 'px-4 py-1.5 rounded-lg text-sm font-black bg-white text-[#283593] shadow-sm'
+        : 'px-4 py-1.5 rounded-lg text-sm font-black text-[#6e645e]';
+      btnMap.className = !isRead
+        ? 'px-4 py-1.5 rounded-lg text-sm font-black bg-white text-[#283593] shadow-sm'
+        : 'px-4 py-1.5 rounded-lg text-sm font-black text-[#6e645e]';
+    }
+
+    function parseMappedInputs() {
+      const splitLines = id => (document.getElementById(id)?.value || '')
+        .split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+
+      const vocab = splitLines('mapVocabInput').map(line => {
+        const [word, py, en, def] = line.split(/[|｜]/).map(s => (s || '').trim());
+        return {
+          tc: word || line,
+          sc: word || line,
+          py: py || '',
+          en: en || '',
+          def_tc: def || en || '',
+          def_sc: def || en || ''
+        };
+      });
+
+      const idiom = splitLines('mapIdiomInput').map(line => {
+        const [q, a, en] = line.split(/[|｜]/).map(s => (s || '').trim());
+        return { q_tc: q || line, q_sc: q || line, a_tc: a || q || line, a_sc: a || q || line, en: en || '' };
+      });
+
+      const yijiu = splitLines('mapYijiuInput').map(line => {
+        const [q, a, en] = line.split(/[|｜]/).map(s => (s || '').trim());
+        return { q_tc: q || line, q_sc: q || line, a_tc: a || q || line, a_sc: a || q || line, en: en || '' };
+      });
+
+      const punct = splitLines('mapPunctInput').map(line => {
+        const [q, a, en] = line.split(/[|｜]/).map(s => (s || '').trim());
+        return { q_tc: q || line, q_sc: q || line, a_tc: a || q || line, a_sc: a || q || line, en: en || '' };
+      });
+
+      return { vocab, idiom, yijiu, punct };
+    }
+
+    function applyBookMapping(append = false) {
+      const parsed = parseMappedInputs();
+      const keys = ['vocab', 'idiom', 'yijiu', 'punct'];
+      let total = 0;
+
+      keys.forEach(k => {
+        const arr = parsed[k];
+        if (!arr.length) return;
+        total += arr.length;
+        if (append) {
+          DATA[k] = (DATA[k] || []).concat(arr);
+        } else {
+          DATA[k] = arr;
+        }
+        if (k === 'vocab') {
+          DATA.match = DATA.vocab.map(v => ({
+            q_tc: v.def_tc || v.en || v.tc,
+            q_sc: v.def_sc || v.en || v.sc,
+            en: v.en || '',
+            a_tc: v.tc,
+            a_sc: v.sc
+          }));
+        }
+      });
+
+      localStorage.setItem('hk_chi_data_v1', JSON.stringify(DATA));
+      const st = document.getElementById('bookMapStatus');
+      if (st) st.textContent = total ? `✅ 已${append ? '追加' : '分配'} ${total} 條內容到練習版塊！` : '請先在上方填入至少一行內容';
+    }
+
+    function appendBookMapping() {
+      applyBookMapping(true);
+    }
+
+    // =========================================================
+    // 8. JWB HALF-SCREEN BLACKBOARD (拼音 + 自動翻譯)
+    // =========================================================
+    const JWB_PINYIN_MAP = {
+      '香':'xiāng','港':'gǎng','小':'xiǎo','學':'xué','中':'zhōng','文':'wén','互':'hù','動':'dòng','學':'xué','習':'xí',
+      '三':'sān','隻':'zhī','只':'zhī','小':'xiǎo','豬':'zhū','猪':'zhū','的':'de','真':'zhēn','實':'shí','故':'gù','事':'shì',
+      '丟':'diū','脸':'liǎn','臉':'liǎn','冷':'lěng','靜':'jìng','静':'jìng','秘':'mì','密':'mì','冤':'yuān','枉':'wang',
+      '刺':'cì','激':'jī','打':'dǎ','算':'suàn','竟':'jìng','然':'rán','一':'yī','就':'jiù','卻':'què','却':'què',
+      '動':'dòng','物':'wù','成':'chéng','語':'yǔ','语':'yǔ','數':'shù','量':'liàng','詞':'cí','标':'biāo','標':'biāo',
+      '點':'diǎn','符':'fú','號':'hào','号':'hào','繪':'huì','绘':'huì','本':'běn','閱':'yuè','阅':'yuè','讀':'dú','读':'dú',
+      '老':'lǎo','師':'shī','师':'shī','同':'tóng','學':'xué','课':'kè','課':'kè','室':'shì','家':'jiā','媽':'mā','妈':'mā',
+      '爸':'bà','手':'shǒu','錶':'biǎo','表':'biǎo','壞':'huài','坏':'huài','怎':'zěn','麼':'me','么':'me','辦':'bàn','办':'bàn',
+      '太':'tài','好':'hǎo','了':'le','聽':'tīng','到':'dào','高':'gāo','興':'xìng','兴':'xìng','狼':'láng','羊':'yáng','馬':'mǎ','马':'mǎ'
+    };
+
+    const JWB_GLOSS_MAP = {
+      '丟臉':'lose face / embarrassed','丢脸':'lose face / embarrassed',
+      '冷靜':'calm / composed','冷静':'calm / composed',
+      '秘密':'secret','冤枉':'wronged / falsely accused',
+      '刺激':'exciting / thrilling','打算':'plan / intend',
+      '竟然':'unexpectedly','三隻小豬':'Three Little Pigs','三只小猪':'Three Little Pigs',
+      '老師':'teacher','老师':'teacher','同學':'classmate','同学':'classmate'
+    };
+
+    let jwbNotes = [];
+
+    function toSimplePinyin(text) {
+      return Array.from(text).map(ch => {
+        if (JWB_PINYIN_MAP[ch]) return JWB_PINYIN_MAP[ch];
+        if (/[\u4e00-\u9fff]/.test(ch)) return ch;
+        return ch;
+      }).join(' ').replace(/\s+/g, ' ').trim();
+    }
+
+    async function autoTranslateJwb(text, targetLang) {
+      if (JWB_GLOSS_MAP[text] && targetLang === 'en') return JWB_GLOSS_MAP[text];
+      try {
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=zh-CN|${encodeURIComponent(targetLang)}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('net');
+        const data = await res.json();
+        const out = data?.responseData?.translatedText;
+        if (out && !/MYMEMORY WARNING/i.test(out)) return out;
+      } catch (_) {}
+      return targetLang === 'en' ? '(offline: add EN note)' : '(offline)';
+    }
+
+    function toggleJwbSplit() {
+      document.body.classList.toggle('jwb-split');
+      if (typeof resizeCanvas === 'function') resizeCanvas();
+    }
+
+    async function jwbAddNote(presetText = '') {
+      const input = document.getElementById('jwbInput');
+      const text = (presetText || input?.value || '').trim();
+      if (!text) return;
+      if (!presetText && input) input.value = '';
+
+      const lang = document.getElementById('jwbTargetLang')?.value || 'en';
+      const py = toSimplePinyin(text);
+      const id = 'jwb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      jwbNotes.unshift({ id, text, py, tr: '翻譯中…' });
+      renderJwbCards();
+
+      const tr = await autoTranslateJwb(text, lang);
+      const item = jwbNotes.find(n => n.id === id);
+      if (item) item.tr = tr;
+      renderJwbCards();
+      speak(text);
+    }
+
+    function jwbImportCurrentSlide() {
+      if (!state.curMod || state.curMod === 'book' || state.curMod === 'pinyin' || state.curMod === 'prep') return;
+      const list = DATA[state.curMod] || [];
+      const item = list[state.curIdx];
+      if (!item) return;
+      const sc = state.script === 'sc';
+      const text = state.curMod === 'vocab' ? (sc ? item.sc : item.tc) : (sc ? item.q_sc : item.q_tc);
+      if (!document.body.classList.contains('jwb-split')) document.body.classList.add('jwb-split');
+      jwbAddNote(text);
+    }
+
+    function jwbRemoveNote(id) {
+      jwbNotes = jwbNotes.filter(n => n.id !== id);
+      renderJwbCards();
+    }
+
+    function jwbClearBoard() {
+      jwbNotes = [];
+      renderJwbCards();
+    }
+
+    function jwbSpeakAll() {
+      if (!jwbNotes.length) return;
+      speak(jwbNotes.map(n => n.text).join('。'));
+    }
+
+    function renderJwbCards() {
+      const box = document.getElementById('jwbCards');
+      if (!box) return;
+      if (!jwbNotes.length) {
+        box.innerHTML = '<div class="text-center text-sm font-bold text-[#8d8277] py-10">在上方輸入詞語或句子，即可在半屏板書中自動加拼音與翻譯。</div>';
+        return;
+      }
+      box.innerHTML = jwbNotes.map(n => `
+        <div class="jwb-card" onclick="speak(\`${n.text.replace(/`/g,'')}\`)">
+          <button type="button" onclick="event.stopPropagation();jwbRemoveNote('${n.id}')" class="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-white border border-[#e3d8c6] text-xs font-black text-[#8d8277] hover:text-[#c62828]">✕</button>
+          <div class="jwb-py">${n.py}</div>
+          <div class="jwb-zh">${n.text}</div>
+          <div class="jwb-en">${n.tr}</div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================
+    // 9. REPO-BACKED RESOURCE LOADER (免本地上传，直接调仓库)
+    // =========================================================
+    const REPO_CONFIG = {
+      lessonUrl: './data/lesson.json',
+      bookManifestUrl: './book/manifest.json',
+      jwbUrl: 'https://chaulede.github.io/JWB/'
+    };
+
+    async function loadRepoLessonData() {
+      try {
+        const res = await fetch(REPO_CONFIG.lessonUrl, { cache: 'no-store' });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json && typeof json === 'object' && Array.isArray(json.vocab)) {
+          DATA = Object.assign({}, DEFAULT_DATA, json);
+          const preview = document.getElementById('prepJsonPreview');
+          if (preview) preview.textContent = JSON.stringify(DATA, null, 2);
+        }
+      } catch (_) {
+        // Fallback to localStorage / DEFAULT_DATA when opened directly or offline
+      }
+    }
+
+    async function loadRepoBookManifest() {
+      try {
+        const res = await fetch(REPO_CONFIG.bookManifestUrl, { cache: 'no-store' });
+        if (!res.ok) return;
+        const manifest = await res.json();
+        const pages = Array.isArray(manifest) ? manifest : (manifest.pages || []);
+        if (!pages.length) return;
+        bookPages = pages.map((p, i) => {
+          if (typeof p === 'string') return { name: `page-${i + 1}`, url: p };
+          return { name: p.name || `page-${i + 1}`, url: p.url || p.src || p.path };
+        }).filter(p => p.url);
+        bookIndex = 0;
+        renderBookReader();
+      } catch (_) {
+        // Keep manual upload available if manifest is absent
+      }
+    }
+
+    renderJwbCards();
+    initVoice();
+    loadRepoLessonData();
+    loadRepoBookManifest();
+  </script>
+</body>
+</html>
